@@ -27,7 +27,7 @@
 - 侧边栏按两级“主题 / 文件夹”组织笔记。
 - GitHub 应用内更新提示、下载完整性校验及系统覆盖安装。
 
-[改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md)
+[改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md) · [验证记录](docs/personal/VERIFICATION.md)
 
 ## 界面预览
 
