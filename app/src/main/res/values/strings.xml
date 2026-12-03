@@ -1263,4 +1263,8 @@
     <string name="toolbar_size_compact">Compact</string>
     <string name="toolbar_size_regular">Regular</string>
     <string name="toolbar_size_comfortable">Comfortable</string>
+    <string name="personal_update_available">Update available</string>
+    <string name="personal_update_downloading">Downloading %1$d%%</string>
+    <string name="personal_update_install">Install update</string>
+    <string name="personal_update_failed">Update failed. Tap to retry; your notes are unchanged.</string>
 </resources>

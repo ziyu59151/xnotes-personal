@@ -1,3 +1,12 @@
+## 0.9.12-personal.2 / versionCode 75（2026-12-03）
+
+74 是仅用于本机覆盖升级验证的引导版本；首次对外发布为 75。
+
+- 首页侧边栏仅在存在 GitHub 新版本时显示更新入口；点击下载并交给系统确认安装。
+- 更新校验 SHA-256、包名、递增版本和当前签名，保留已有笔记与设置。
+- 整理定制版首页、分发说明、数据保存和开发流程，保留上游设计与 MIT 署名。
+- 补更新元数据测试，并同步旧测试对个人工具栏/三色默认值的预期。
+
 # Changes in this build
 
 A personal build of [xnotes](https://github.com/shardulvs/xnotes-android), modified for a tablet

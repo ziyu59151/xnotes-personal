@@ -61,6 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -681,10 +682,44 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
                 }
             }
         }
+        PersonalUpdateEntry(rail = true)
         if (nav.trashCount >= 0) RailItem(XnotesIcons.trash, stringResource(R.string.trash), selected = nav.view == BackstageView.TRASH) { nav.onSelectView(BackstageView.TRASH) }
         RailItem(XnotesIcons.sliders, stringResource(R.string.preferences), selected = nav.view == BackstageView.PREFERENCES) { nav.onSelectView(BackstageView.PREFERENCES) }
         RailItem(XnotesIcons.info, stringResource(R.string.about), selected = nav.view == BackstageView.ABOUT) { nav.onSelectView(BackstageView.ABOUT) }
     }
+}
+
+@Composable
+private fun PersonalUpdateEntry(rail: Boolean = false) {
+    val context = LocalContext.current
+    val state by com.xnotes.update.AppUpdates.state.collectAsState()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) com.xnotes.update.AppUpdates.check(context)
+        }
+        lifecycle.addObserver(observer)
+        com.xnotes.update.AppUpdates.check(context)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (state.release == null) return
+    val label = when {
+        state.downloading -> stringResource(R.string.personal_update_downloading, state.percent)
+        state.ready != null -> stringResource(R.string.personal_update_install)
+        else -> stringResource(R.string.personal_update_available)
+    }
+    val activate: () -> Unit = {
+        try {
+            if (state.ready != null) com.xnotes.update.AppUpdates.install(context)
+            else com.xnotes.update.AppUpdates.download(context) {
+                android.widget.Toast.makeText(context, R.string.personal_update_failed, android.widget.Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(context, R.string.personal_update_failed, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    if (rail) RailItem(XnotesIcons.info, label, labelled = true, onClick = activate)
+    else Command(XnotesIcons.info, label, onClick = activate)
 }
 
 /** The main pane (the explorer, or Preferences); shows a hamburger when the sidebar is hidden. */

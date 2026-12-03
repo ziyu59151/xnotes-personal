@@ -12,27 +12,18 @@ class ToolbarLayoutTest {
         sections.map { s -> s.entries.map { it.item.id to it.visible } }
     private fun ToolbarLayout.items() = sections.flatMap { it.entries }.map { it.item }
 
-    @Test fun defaultMirrorsToolbarGrouping() {
-        val d = ToolbarLayout.DEFAULT
-        assertEquals(9, d.sections.size)
-        assertEquals(listOf(ToolbarItem.HOME), d.sections[0].entries.map { it.item })
-        assertEquals(
-            listOf(
-                ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
-            ),
-            d.sections[2].entries.map { it.item },
-        )
-        assertEquals(
-            listOf(ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO, ToolbarItem.INSERT_SPACE, ToolbarItem.SCREENSHOT),
-            d.sections[3].entries.map { it.item },
-        )
-        assertEquals(
-            listOf(ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.RULER, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX, ToolbarItem.MARKUP),
-            d.sections[4].entries.map { it.item },
-        )
-        assertEquals(listOf(ToolbarItem.UNDO, ToolbarItem.REDO), d.sections[7].entries.map { it.item })
-        assertEquals(listOf(ToolbarItem.SEARCH), d.sections[8].entries.map { it.item })
+    @Test fun defaultKeepsFrequentToolsVisibleAndOptionalToolsRecoverable() {
+        val visible = ToolbarLayout.DEFAULT.visibleSections.map { section -> section.visibleEntries.map { it.item } }
+        assertEquals(listOf(
+            listOf(ToolbarItem.HOME, ToolbarItem.SIDEBAR),
+            listOf(ToolbarItem.PEN, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER),
+            listOf(ToolbarItem.LASSO, ToolbarItem.SHAPE, ToolbarItem.TEXT),
+            listOf(ToolbarItem.IMAGE, ToolbarItem.MARKUP),
+            listOf(ToolbarItem.WIDTH, ToolbarItem.COLORS),
+            listOf(ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.SEARCH),
+        ), visible)
+        val hidden = ToolbarLayout.DEFAULT.sections.flatMap { it.entries }.filter { !it.visible }.map { it.item }
+        assertTrue(hidden.containsAll(listOf(ToolbarItem.TAPE, ToolbarItem.RULER, ToolbarItem.LASER, ToolbarItem.SCAN)))
     }
 
     @Test fun defaultContainsEveryItemOnce() {
@@ -280,9 +271,10 @@ class ToolbarLayoutTest {
         assertTrue(ToolbarItem.INSERT_SPACE !in canvas.items())
     }
 
-    @Test fun searchJoinsAStoredNoteBarLastInASectionOfItsOwn() {
+    @Test fun searchStartsANewSectionWhenMigratingAStoredNoteBar() {
         val note = ToolbarLayout.fromRaw(listOf(listOf("pen" to true), listOf("undo" to true, "redo" to true)))
-        assertEquals(listOf(ToolbarItem.SEARCH), note.sections.last().entries.map { it.item })
+        assertEquals(ToolbarItem.SEARCH, note.sections.last().entries.first().item)
+        assertEquals(1, note.items().count { it == ToolbarItem.SEARCH })
         assertEquals(listOf(ToolbarItem.UNDO, ToolbarItem.REDO), note.sections[1].entries.map { it.item }.filter { it == ToolbarItem.UNDO || it == ToolbarItem.REDO })
         assertTrue(ToolbarItem.SEARCH !in ToolbarLayout.CANVAS_ITEMS)
     }

@@ -1,25 +1,37 @@
-> **This is a personal, modified build of xnotes.** It is a fork of
-> [shardulvs/xnotes-android](https://github.com/shardulvs/xnotes-android), kept for private use and
-> shared with friends and family rather than published broadly. The upstream project is MIT
-> licensed; see [LICENSE](LICENSE). Changes here follow the notes in [CHANGES.md](CHANGES.md).
+# Xnotes · 个人定制版
+
+基于 [shardulvs/xnotes-android](https://github.com/shardulvs/xnotes-android) 的个人手写笔记版本。
+保留原作者精美的界面、笔记编辑能力和 MIT 许可，为自己与亲友调整日常交互。
 
 <p align="center">
   <img src="docs/readme-banner.png" width="100%" alt="xnotes: a handwriting-first notebook for Android" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/shardulvs/xnotes-android/releases/latest"><img src="https://img.shields.io/github/v/release/shardulvs/xnotes-android?style=flat-square&label=release&color=blue" alt="Release" /></a>
-  <a href="https://f-droid.org/en/packages/com.xnotes"><img src="https://img.shields.io/f-droid/v/com.xnotes?style=flat-square" alt="F-Droid" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
-  <a href="https://github.com/sponsors/shardulvs"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ec6cb9?style=flat-square&logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
+  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest"><img src="https://img.shields.io/badge/下载-个人定制版-ec6cb9?style=flat-square" alt="下载个人定制版" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+" />
 </p>
 
-<p align="center">
-  <a href="https://f-droid.org/en/packages/com.xnotes"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" height="70" alt="Get it on F-Droid" /></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/shardulvs/xnotes-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/fcd1807c8f8d2b8a5e27d4214ac4d472ed045598/assets/graphics/badge_obtainium.png" height="70" alt="Get it on Obtainium" /></a>
-  <a href="https://play.google.com/store/apps/details?id=com.xnotes"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="70" alt="Get it on Google Play" /></a>
-</p>
+## 安装与更新
+
+从[下载页面](https://github.com/ziyu59151/xnotes-personal-releases/releases/latest)获取 `xnotes-personal-*.apk`。
+本版包名 `com.xnotes.debug`，可以与原版共存；后续直接覆盖安装，避免卸载丢失应用存储中的笔记。
+首页侧边栏发现更新后显示入口，点击下载并打开系统安装确认。首次安装需允许来自该来源的应用。
+
+## 个人定制
+
+- 三档笔宽、三种常用颜色常驻工具栏，重复点击打开细调或 15 色盘。
+- 笔尖双击切换橡皮擦与原工具；主要面向分页笔记，无限画布尚未完整接入。
+- 自由套索保留闭合曲线，圈内笔点击或手指长按打开文字菜单；缩放入口支持自由拉伸。
+- 侧边栏按两级“主题 / 文件夹”组织笔记。
+- GitHub 应用内更新提示、下载完整性校验及系统覆盖安装。
+
+[改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md)
+
+## 界面预览
+
+以下为上游项目随源码提供的预览图，展示保留的整体设计；个人工具栏与侧边栏有所调整。
 
 <p align="center">
   <img src="docs/screenshots/editor.png" width="90%" alt="The xnotes editor with a PDF open in dark mode, annotated by hand with a note, an arrow, a highlight and an underline, and page thumbnails down the left" />
@@ -64,7 +76,7 @@
 - **Your notes, your folders**: notes are saved as files in a folder you choose, not locked away in an app's database, so you stay in full control of them.
 - **Works with stylus pens**: S Pen and many others.
 - **Always editable**: nothing gets flattened, so every stroke can be moved, restyled or erased later.
-- **Private**: open source, no account, no ads, no tracking, no internet access.
+- **Privacy**: no account, no ads or tracking. This personal build connects to GitHub only for update checks and APK downloads; notes stay on your device.
 
 ## Stylus pens
 
@@ -90,22 +102,13 @@ You set all of these in Preferences, under Input.
 
 **If your pen is not listed above** and its button doesn't work, install [stylus diagnostics](https://github.com/shardulvs/stylus-diagnostics/releases), record yourself pressing the button, and attach the report to a [new issue](https://github.com/shardulvs/xnotes-android/issues/new). If Android passes the button to apps at all, support can usually be added.
 
-## Install
+## 构建
 
-| Channel | |
-|---|---|
-| [GitHub Releases](https://github.com/shardulvs/xnotes-android/releases/latest) | Signed APK |
-| [F-Droid](https://f-droid.org/en/packages/com.xnotes) | Built reproducibly from source |
-| [Google Play](https://play.google.com/store/apps/details?id=com.xnotes) | Automatic updates |
+工具链、真机安装和发布命令见[开发说明](docs/personal/DEVELOPMENT.md)。
+完整源码、原生依赖源码及许可均保留；SDK、缓存和签名密钥不属于源码分发内容。
 
-GitHub and F-Droid ship the same signed APK, so you can switch between them without reinstalling.
+## 致谢与许可
 
-## Build from source
-
-Needs JDK 17, NDK 27.0.12077973 and CMake 3.22.1.
-
-```bash
-git clone https://github.com/shardulvs/xnotes-android.git
-cd xnotes-android
-JAVA_HOME=/path/to/jdk-17 ./gradlew assembleDebug
-```
+应用和上述设计来自 [shardulvs/xnotes-android](https://github.com/shardulvs/xnotes-android)。
+感谢上游作者及贡献者。本定制版不是官方发布，Google Play 和 F-Droid 上的原版不会更新这个渠道。
+项目采用 [MIT License](LICENSE)；原有第三方许可随源码保留。
