@@ -642,6 +642,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
             }
         }
         RailDivider()
+        PersonalUpdateEntry()
         if (nav.trashCount >= 0) {
             Command(XnotesIcons.trash, stringResource(R.string.trash), selected = nav.view == BackstageView.TRASH, count = nav.trashCount.takeIf { it > 0 }?.toString()) {
                 nav.onSelectView(BackstageView.TRASH)

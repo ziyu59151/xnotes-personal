@@ -62,7 +62,7 @@ object AppUpdates {
                 if (!mutable.value.downloading && mutable.value.ready == null) mutable.value = State(release)
             } catch (e: Exception) {
                 // Offline and rate-limited checks leave the workspace usable and the entry hidden.
-                android.util.Log.d("xnotes-update", "Update check unavailable", e)
+                android.util.Log.d("xnotes-update", "Update check unavailable: ${e.javaClass.simpleName}: ${e.message}", e)
             } finally { checking = false }
         }
     }
