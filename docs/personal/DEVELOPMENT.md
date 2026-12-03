@@ -20,6 +20,8 @@ adb -P 5038 -s BY99TKXKZHMR89FM shell pm install -r -t /data/local/tmp/xnotes-pe
 adb -P 5038 -s BY99TKXKZHMR89FM shell am start -n com.xnotes.debug/com.xnotes.MainActivity
 ```
 
+本机 Git 直连偶发失败时，读取 `scutil --proxy`，按当前系统代理为单次 Git 命令传入 `-c http.proxy=...`；不要改写历史来绕过网络问题。
+
 5038 和 push 安装是本机已验证的绕法，不是所有 Android 设备的要求。安装前确认设备，安装后查看结果。
 不得以卸载或清数据来绕过安装错误。
 
