@@ -1,7 +1,7 @@
 # Xnotes · 个人定制版
 
 基于 [shardulvs/xnotes-android](https://github.com/shardulvs/xnotes-android) 的个人手写笔记版本。
-保留原作者精美的界面、笔记编辑能力和 MIT 许可，为自己与亲友调整日常交互。
+保留原作者精美的界面、笔记编辑能力和 MIT 许可，调整了日常交互。
 
 <p align="center">
   <img src="docs/readme-banner.png" width="100%" alt="xnotes: a handwriting-first notebook for Android" />
