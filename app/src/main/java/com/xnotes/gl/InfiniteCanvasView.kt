@@ -106,6 +106,14 @@ class InfiniteCanvasView @JvmOverloads constructor(
 
     private var cursorAt: com.xnotes.core.geometry.Pt? = null
     private var cursorRadius = 0.0
+    private var inkCursorAt: com.xnotes.core.geometry.Pt? = null
+    private var inkCursorRadius = 0.0
+    private var inkCursorColor = Rgba(0, 0, 0, 255)
+
+    fun setInkCursor(at: com.xnotes.core.geometry.Pt?, radiusPx: Double, color: Rgba) {
+        inkCursorAt = at; inkCursorRadius = radiusPx; inkCursorColor = color
+        publish()
+    }
 
     /** Whether the minimap is shown, and the extent of what has been drawn. */
     var minimapVisible: Boolean = false
@@ -155,10 +163,12 @@ class InfiniteCanvasView @JvmOverloads constructor(
             heightPx = viewport.heightPx,
             background = background,
             paper = paperColor,
-            cursorX = cursorAt?.x ?: 0.0,
-            cursorY = cursorAt?.y ?: 0.0,
-            cursorRadius = cursorRadius,
-            cursorVisible = cursorAt != null && cursorRadius > 0.0,
+            cursorX = inkCursorAt?.x ?: cursorAt?.x ?: 0.0,
+            cursorY = inkCursorAt?.y ?: cursorAt?.y ?: 0.0,
+            cursorRadius = if (inkCursorAt != null) inkCursorRadius else cursorRadius,
+            cursorVisible = inkCursorAt != null || (cursorAt != null && cursorRadius > 0.0),
+            cursorFilled = inkCursorAt != null,
+            cursorTint = if (inkCursorAt != null) inkCursorColor else null,
             minimapVisible = minimapVisible,
             contentBounds = contentBounds,
             accent = accent,
@@ -212,6 +222,7 @@ class InfiniteCanvasView @JvmOverloads constructor(
     fun onGlThread(work: () -> Unit) = queueEvent(work)
 
     override fun onDetachedFromWindow() {
+        stylusInput.reset()
         removeCallbacks(idleRunnable)
         super.onDetachedFromWindow()
     }
@@ -260,7 +271,14 @@ class InfiniteCanvasView @JvmOverloads constructor(
         private set
 
     @Suppress("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    override fun onTouchEvent(event: MotionEvent): Boolean = stylusInput.touch(event)
+
+    var enhancedPalmRejection: Boolean
+        get() = stylusInput.enabled
+        set(value) { stylusInput.enabled = value }
+    private val stylusInput = com.xnotes.canvas.StylusInputGuard(resources.displayMetrics.density, ::cancelInteraction, ::canvasTouch)
+
+    private fun canvasTouch(event: MotionEvent): Boolean {
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
         if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) lastPenInputTime = event.eventTime
@@ -280,70 +298,17 @@ class InfiniteCanvasView @JvmOverloads constructor(
         return true
     }
 
-    // --- four-finger-tap recognition (toggles the debug HUD, as on the paged canvas) ---
-
-    private var gestureDownMs = 0L
-    private var gestureMaxPointers = 0
-    private var fourFingerActive = false
-    private var fourCx = 0f
-    private var fourCy = 0f
-    private var fourMoved = false
+    // --- four-finger-tap recognition (same configurable action as the paged canvas) ---
 
     /**
      * Watch for a clean four-finger tap. Once a fourth finger lands the in-flight gesture is
-     * cancelled and the rest of it swallowed, so the HUD can never be toggled by something that
+     * cancelled and the rest of it swallowed, so the action cannot run for something that
      * also drew or panned.
      */
-    private fun trackFourFingerTap(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                gestureDownMs = e.eventTime
-                gestureMaxPointers = 1
-                fourFingerActive = false
-                fourMoved = false
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                gestureMaxPointers = maxOf(gestureMaxPointers, e.pointerCount)
-                if (!fourFingerActive && e.pointerCount >= 4) {
-                    fourFingerActive = true
-                    val (cx, cy) = centroid(e)
-                    fourCx = cx
-                    fourCy = cy
-                    cancelInteraction(e)
-                }
-                if (fourFingerActive) return true
-            }
-            MotionEvent.ACTION_MOVE -> if (fourFingerActive) {
-                val (cx, cy) = centroid(e)
-                if (kotlin.math.hypot((cx - fourCx).toDouble(), (cy - fourCy).toDouble()) > TAP_SLOP) {
-                    fourMoved = true
-                }
-                return true
-            }
-            MotionEvent.ACTION_POINTER_UP -> if (fourFingerActive) return true
-            MotionEvent.ACTION_UP -> if (fourFingerActive) {
-                fourFingerActive = false
-                val quick = e.eventTime - gestureDownMs <= TAP_TIMEOUT_MS
-                if (quick && !fourMoved && gestureMaxPointers == 4) onFourFingerTap?.invoke()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> if (fourFingerActive) {
-                fourFingerActive = false
-                return true
-            }
-        }
-        return false
-    }
+    private val fourFingerTap = com.xnotes.canvas.FourFingerTap(resources.displayMetrics.density)
 
-    private fun centroid(e: MotionEvent): Pair<Float, Float> {
-        var sx = 0f
-        var sy = 0f
-        for (i in 0 until e.pointerCount) {
-            sx += e.getX(i)
-            sy += e.getY(i)
-        }
-        return sx / e.pointerCount to sy / e.pointerCount
-    }
+    private fun trackFourFingerTap(e: MotionEvent): Boolean =
+        fourFingerTap.track(e, ::cancelInteraction) { onFourFingerTap?.invoke() }
 
     /** Forward a synthetic CANCEL so the interaction layer abandons whatever it had begun. */
     private fun cancelInteraction(e: MotionEvent) {
@@ -353,8 +318,22 @@ class InfiniteCanvasView @JvmOverloads constructor(
         cancel.recycle()
     }
 
-    override fun onHoverEvent(event: MotionEvent): Boolean =
-        hover?.invoke(event) ?: super.onHoverEvent(event)
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        stylusInput.hover(event)
+        val handled = hover?.invoke(event) == true
+        val pen = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+        return handled || (pen && stylusInput.enabled) || super.onHoverEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) {
+            stylusInput.reset()
+            val now = android.os.SystemClock.uptimeMillis()
+            val gone = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_EXIT, 0f, 0f, 0)
+            try { hover?.invoke(gone) } finally { gone.recycle() }
+        }
+    }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         genericMotion?.invoke(event)
@@ -368,12 +347,6 @@ class InfiniteCanvasView @JvmOverloads constructor(
         onKey?.invoke(event) == true || super.onKeyUp(keyCode, event)
 
     companion object {
-        /** Longest gesture still counted as a tap. */
-        private const val TAP_TIMEOUT_MS = 500L
-
-        /** Furthest the four fingers may drift and still count as a tap, in viewport px. */
-        private const val TAP_SLOP = 40.0
-
         /** How long the render thread keeps running after a gesture ends. */
         private const val IDLE_LINGER_MS = 250L
     }

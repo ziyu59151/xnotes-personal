@@ -222,15 +222,6 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- The barrel double tap of an OPPO Pencil, relayed by IPeManager; see PenGestures. -->
-        <receiver
-            android:name=".platform.OplusPenReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.oplus.ipemanager.action.PENCIL_DOUBLE_CLICK" />
-            </intent-filter>
-        </receiver>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

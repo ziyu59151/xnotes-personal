@@ -1,42 +1,36 @@
+# 版本记录
+
+这里记录 ziyu 维护分支的变化；上游原有功能见 [上游介绍](docs/UPSTREAM.md)。
+
+## 1.0.0 / versionCode 79（2026-12-04）
+
+- 长按图形识别后可保持落笔直接调整；线段八向、正方形、等腰和正三角形支持慢速吸附与快速／距离脱离。抬笔保存，整次一次撤销；笔记与无限画布均支持。
+- 增强手掌防误触，保留主动双指操作；悬空预览独立开关，只显示、不写入。
+- OPPO Pencil Pro 笔身双击通过前台接收器切换工具；停用容易误触的笔尖双击切换。
+- 汇总此前的主题与自由嵌套文件夹、收藏、拖拽导航、新建卡片、文档三层工具栏、标签分屏、页面多选及系统分享导出交互。
+- 更新 README、下载入口及归属说明，上游功能、截图、兼容列表移至独立文档。
+
+[完整发布说明](docs/personal/releases/79.md)
+
+## 0.9.12-personal.5 / versionCode 78（2026-12-04）
+
+- 源码、APK、应用内更新和问题反馈统一为公开仓库 ziyu59151/xnotes-personal。
+- 保留包名、签名与笔记格式，继续覆盖升级。
+
+## 0.9.12-personal.4 / versionCode 77（2026-12-04）
+
+- 整理书库、文档工具、标签、页面操作和导出交互。
+- 为下载提供固定名称 xnotes-personal.apk，与版本化 APK 内容一致。
+
 ## 0.9.12-personal.3 / versionCode 76（2026-12-03）
 
 - 完整侧边栏与收起导航栏都接入更新提示及前台检查。
-- 改善联网检查失败的诊断信息。76 为推荐安装版本。
+- 改善联网检查失败的诊断信息。
 
 ## 0.9.12-personal.2 / versionCode 75（2026-12-03）
 
-74 是仅用于本机覆盖升级验证的引导版本；首次对外发布为 75。
+74 为本机覆盖升级验证版本，首次对外发布为 75。
 
-- 首页侧边栏仅在存在 GitHub 新版本时显示更新入口；点击下载并交给系统确认安装。
-- 更新校验 SHA-256、包名、递增版本和当前签名，保留已有笔记与设置。
-- 整理定制版首页、分发说明、数据保存和开发流程，保留上游设计与 MIT 署名。
-- 补更新元数据测试，并同步旧测试对个人工具栏/三色默认值的预期。
-
-# Changes in this build
-
-A personal build of [xnotes](https://github.com/shardulvs/xnotes-android), modified for a tablet
-with a stylus. Upstream is MIT licensed; these notes say what is different, so a future merge with
-upstream knows where to look.
-
-## Writing
-
-- **Pen double tap toggles the eraser** on any note: two quick taps of the stylus, anywhere on the
-  page, swap the eraser in and the tool it covered back out. The dots the two taps leave are taken
-  back from the undo stack, so the page stays clean. Generic: works with any pen, no vendor SDK.
-- **The OPPO Pencil's barrel double tap** is received where the device allows it: IPeManager's
-  `PENCIL_DOUBLE_CLICK` broadcast is handled (it is a normal permission), though on tested OPPO
-  builds that service only broadcasts to apps it has signed an agreement with.
-- **Toolbar rebuilt in the order a GoodNotes bar leads with**, with one pen instead of five, and
-  the nib's three widths and three colours always on the bar. Tapping an armed width or colour
-  opens that tool's own popup (fine slider, fifteen presets); the pen's popup keeps its own
-  settings. Tape, ruler, laser pointer, scan and the pen variants are hidden by default and can be
-  turned back on in the toolbar customiser.
-- **Lasso selections keep the loop they were drawn with**, closed through a Catmull-Rom spline,
-  instead of a bounding box. The pen drags it; a pen tap or a held finger opens a word menu (cut,
-  copy, colour, scale, more). Scale shows a dashed box with one diagonal double-arrow grip, which
-  resizes each axis on its own.
-
-## Library
-
-- **Subjects and folders in the sidebar**, two levels deep, read straight off the note tree's
-  folders, with the subject as a coloured dot so the two levels read apart.
+- 首页侧边栏仅在发现 GitHub 新版时显示更新入口，下载后交给系统确认安装。
+- 更新校验 SHA-256、包名、递增版本和签名，保留笔记与设置。
+- 整理个人工具栏、三档笔宽与三色、套索操作和书库交互，保留上游设计与 MIT 署名。

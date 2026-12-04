@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_hover_preview">悬空笔尖预览</string>
+    <string name="pref_hover_preview_help">悬空预览当前笔色与笔尖大小，不保存预览笔迹。感应范围由设备决定；部分设备不提供足够的高度信息，无法按毫米限制。</string>
+    <string name="pref_enhanced_palm">增强书写防误触</string>
+    <string name="pref_enhanced_palm_help">笔尖靠近和刚离开时，继续屏蔽小面积的手掌接触；新发起的快速双指操作仍可缩放、移动或撤销。</string>
 
     <!-- Tools and toolbar items -->
     <string name="tool_pen">钢笔</string>
@@ -341,7 +345,9 @@
     <string name="pref_two_finger_tap">双指点按</string>
     <string name="pref_three_finger_tap">三指点按</string>
     <string name="pref_four_finger_tap">四指点按</string>
-    <string name="pref_stylus_double_tap">手写笔双击</string>
+    <string name="pref_stylus_double_tap">笔身前端双击</string>
+    <string name="pref_stylus_double_tap_help">轻点笔身前端感应区，不是用笔尖点屏幕。需手写笔和系统向应用提供事件；支持的机型请开启系统手写笔设置中的轻点两下。</string>
+    <string name="pref_four_finger_tap_help">四指自然并排轻点后抬起，无需蜷缩；移动、长按与手掌接触不会触发。系统多指快捷手势可能接管此操作。</string>
     <string name="pref_new_notes">新笔记</string>
     <string name="pref_filename_template">文件名模板</string>
     <string name="pref_page">页面</string>

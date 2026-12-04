@@ -16,7 +16,8 @@
 77 及更早版本仍请求旧地址，改为私有后静默检查失败；必须从公开源码仓库手动覆盖安装 78 或更高版本一次，之后继续应用内更新。不要卸载或清除数据。
 匿名下载仓库必须公开，不得把私有仓库 token 放进 APK。
 
-- 正式 release tag：`personal-<versionCode>`，如 `personal-74`。
+- 正式 release tag：`personal-<versionCode>`，如 `personal-79`。
+- 1.0.0 对应 versionCode 79、tag `personal-79`；展示版本独立于更新序号。后续版本继续递增 versionCode，保留现有包名和签名。
 - APK asset：`xnotes-personal-<versionCode>.apk`，完整通用 debug APK，支持三种现有 ABI。
 - 从 77 起同时提供相同字节的 `xnotes-personal.apk`，供 README 固定直链 `/releases/latest/download/xnotes-personal.apk` 使用；旧客户端继续按版本化名称检查更新。两个附件均核对远端 SHA-256 后才发布。
 - 使用 GitHub asset 自带的 `digest: sha256:...` 和 `size`；无校验值的版本不提示更新。

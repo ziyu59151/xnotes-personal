@@ -54,13 +54,16 @@ data class Preferences(
     val penButtonHover: Boolean = false,
     /** Action mapped to a clean two-finger tap; "none" (default) disables it. */
     val pageRotationTurns: Int = 1,
-    val penTipDoubleTap: Boolean = true,
+    /** Retained for old settings files; pen-tip switching is no longer connected to live input. */
+    val penTipDoubleTap: Boolean = false,
+    val stylusHoverPreview: Boolean = true,
+    val enhancedPalmRejection: Boolean = true,
     val penTipTapInterval: String = "short",
     val twoFingerTap: String = "undo",
     /** Action mapped to a clean three-finger tap; "none" (default) disables it. */
     val threeFingerTap: String = "none",
-    /** Action mapped to a clean four-finger tap; the debug menu unless changed. */
-    val fourFingerTap: String = "debug",
+    /** Action mapped to a clean four-finger tap; redo unless changed. */
+    val fourFingerTap: String = "redo",
     /** Action mapped to a stylus barrel double-tap (pens with no side button, e.g. Huawei M-Pencil
      *  whose double-tap arrives as keycode 718); "none" (default) disables it. */
     val stylusDoubleTap: String = "none",
@@ -174,6 +177,8 @@ data class Preferences(
         .put("show_status_bar", showStatusBar)
         .put("page_rotation_turns", pageRotationTurns)
         .put("pen_tip_double_tap", penTipDoubleTap)
+        .put("stylus_hover_preview", stylusHoverPreview)
+        .put("enhanced_palm_rejection", enhancedPalmRejection)
         .put("pen_tip_tap_interval", penTipTapInterval)
         .put("two_finger_tap", twoFingerTap)
         .put("three_finger_tap", threeFingerTap)
@@ -335,11 +340,13 @@ data class Preferences(
                 imageAccess = o.optString("image_access", "selected").takeIf { it in setOf("none", "selected", "all") } ?: "selected",
                 cameraAccess = o.optBoolean("camera_access", true),
                 pageRotationTurns = o.optInt("page_rotation_turns", 1).takeIf { it in 1..3 } ?: 1,
-                penTipDoubleTap = o.optBoolean("pen_tip_double_tap", true),
+                penTipDoubleTap = false,
+                stylusHoverPreview = o.optBoolean("stylus_hover_preview", true),
+                enhancedPalmRejection = o.optBoolean("enhanced_palm_rejection", true),
                 penTipTapInterval = o.optString("pen_tip_tap_interval", "short").takeIf { it == "long" } ?: "short",
                 twoFingerTap = tapAction("two_finger_tap", "undo"),
                 threeFingerTap = tapAction("three_finger_tap", "none"),
-                fourFingerTap = tapAction("four_finger_tap", "debug"),
+                fourFingerTap = tapAction("four_finger_tap", "redo"),
                 stylusDoubleTap = tapAction("stylus_double_tap"),
                 // Redmi's first button had its own setting before it became the first button's tap.
                 stylusButtonTap = tapAction("stylus_button_tap").takeIf { it != "none" } ?: tapAction("stylus_button_1_tap"),

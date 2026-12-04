@@ -202,7 +202,10 @@ class EditorActivity : ComponentActivity() {
             // A pen barrel's double tap reaches the app as a broadcast, not as input (see
             // PenGestures): run it through the editor so whichever surface is up toggles the eraser.
             LaunchedEffect(ed) {
-                com.xnotes.platform.PenGestures.doubleTaps.collect { ed.onPenDoubleTap() }
+                com.xnotes.platform.PenGestures.doubleTaps.collect {
+                    val focused = ed.active
+                    if (hasWindowFocus() && focused.noteOpen && !ed.tabs.home) focused.onPenDoubleTap()
+                }
             }
             LaunchedEffect(ed.palette.accent, ed.palette.desk, ed.palette.isDark) {
                 val status = ed.palette.accent.toComposeColor()
@@ -273,51 +276,21 @@ class EditorActivity : ComponentActivity() {
     private val eyedropperTouch by lazy { com.xnotes.ui.EyedropperTouch(window) }
     private val superTouch: (MotionEvent) -> Boolean = { super.dispatchTouchEvent(it) }
 
-    private val penTapPair by lazy { com.xnotes.canvas.PenTapPair(resources.displayMetrics.density) }
-
-    private fun trackDoubleTap(ev: MotionEvent) {
-        val ed = editor?.active ?: return
-        penTapPair.longInterval = ed.preferences.penTipTapInterval == "long"
-        val canvas: android.view.View = if (ed.canvasOpen) ed.infinite.view else ed.view
-        val bounds = android.graphics.Rect()
-        val eligible = ed.preferences.penTipDoubleTap && ed.noteOpen && !ed.tabs.home && (ed.canvasOpen || !ed.readOnly) && ed.penTapTool() != null &&
-            ev.pointerCount == 1 && ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS &&
-            canvas.getGlobalVisibleRect(bounds) && bounds.contains(ev.rawX.toInt(),ev.rawY.toInt())
-        if (!eligible) { penTapPair.cancel(); return }
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> penTapPair.down(ed.penTapOwner(),ed.penTapTool()!!,ev.eventTime,ev.rawX.toDouble(),ev.rawY.toDouble(),ed.penTapMark(),ed.penTapRedoCheckpoint())
-            MotionEvent.ACTION_MOVE -> {
-                for (h in 0 until ev.historySize) penTapPair.move((ev.getHistoricalX(h)+ev.rawX-ev.x).toDouble(),(ev.getHistoricalY(h)+ev.rawY-ev.y).toDouble())
-                penTapPair.move(ev.rawX.toDouble(),ev.rawY.toDouble())
-            }
-            MotionEvent.ACTION_UP -> {
-                val delivered = if (ed.canvasOpen) ed.infinite.view.lastPenInputTime else ed.view.lastPenInputTime
-                if (delivered != ev.eventTime) penTapPair.cancel()
-                else penTapPair.up(ev.eventTime,ev.rawX.toDouble(),ev.rawY.toDouble(),ed.penTapMark())?.let(ed::finishPenTap)
-            }
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> penTapPair.cancel()
-        }
-    }
-
     // Older Samsung builds (seen on a Tab S6 Lite, Android 13; gone by Android 15) tag a stylus
     // stroke made with the S-Pen button held with proprietary action codes instead of DOWN/MOVE/UP,
     // so the view tree never opens a touch target and the whole stroke is dropped. Rewrite them
     // here, the last point they are intact, and dispatch normally. A no-op on every other device.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         StylusButtonLatch.clicks.onTouch(ev) // a side-button press with the pen tip down is a hold, never a click
-        if (ev.actionMasked != MotionEvent.ACTION_UP) trackDoubleTap(ev)
         val standard = standardPenAction(ev.actionMasked)
         if (standard < 0 || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
             val result = eyedropperTouch.dispatch(ev, superTouch)
-            if (ev.actionMasked == MotionEvent.ACTION_UP) trackDoubleTap(ev)
             return result
         }
         val rewritten = MotionEvent.obtain(ev)
         rewritten.action = standard
         try {
-            if (standard != MotionEvent.ACTION_UP) trackDoubleTap(rewritten)
             val result = eyedropperTouch.dispatch(rewritten, superTouch)
-            if (standard == MotionEvent.ACTION_UP) trackDoubleTap(rewritten)
             return result
         } finally {
             rewritten.recycle()
@@ -366,12 +339,19 @@ class EditorActivity : ComponentActivity() {
     }
 
     // Playback never goes on with xnotes off screen; a split window that only lost focus is still on it.
+    private val pencilDoubleTapReceiver = com.xnotes.platform.OplusPenReceiver()
+
     override fun onStart() {
         super.onStart()
+        // Vendor implicit broadcasts need a live receiver on modern Android, not a manifest entry.
+        androidx.core.content.ContextCompat.registerReceiver(this, pencilDoubleTapReceiver,
+            android.content.IntentFilter(com.xnotes.platform.OplusPenReceiver.ACTION_PENCIL_DOUBLE_CLICK),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         editor?.returnedToApp()
     }
 
     override fun onStop() {
+        unregisterReceiver(pencilDoubleTapReceiver)
         super.onStop()
         com.xnotes.ui.AudioPlayback.pause()
         // The last moment Android lets a foreground service start, which a PDF's export runs under.

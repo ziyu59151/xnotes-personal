@@ -66,8 +66,6 @@ class CanvasView @JvmOverloads constructor(
     /** Clean two-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
     var onTwoFingerTap: (() -> Unit)? = null
 
-    /** Clean three-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
-
     /** Clean four-finger tap, for the configurable gesture. */
     var onFourFingerTap: (() -> Unit)? = null
 
@@ -149,15 +147,7 @@ class CanvasView @JvmOverloads constructor(
         if (debugOverlay.enabled) mainHandler.postDelayed(debugTick, DEBUG_TICK_MS)
     }
 
-    // --- four-finger-tap recognition (toggles the debug HUD) ---
-    private var gestureDownMs = 0L
-    private var gestureMaxPointers = 0
-    private var fourFingerActive = false
-    private var fourCx = 0f
-    private var fourCy = 0f
-    private var fourMoved = false
-
-    // --- two/three-finger-tap recognition (configurable gesture actions) ---
+    // --- configurable finger taps ---
     private val fingerTaps = MultiFingerTap(resources.displayMetrics.density)
 
     init {
@@ -169,7 +159,14 @@ class CanvasView @JvmOverloads constructor(
         private set
 
     @Suppress("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    override fun onTouchEvent(event: MotionEvent): Boolean = stylusInput.touch(event)
+
+    var enhancedPalmRejection: Boolean
+        get() = stylusInput.enabled
+        set(value) { stylusInput.enabled = value }
+    private val stylusInput = StylusInputGuard(resources.displayMetrics.density, ::cancelInteraction, ::canvasTouch)
+
+    private fun canvasTouch(event: MotionEvent): Boolean {
         if (trackScrollbar(event)) return true
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
@@ -290,59 +287,10 @@ class CanvasView @JvmOverloads constructor(
      * we call [onFourFingerTap]. Returns true when the event was consumed here (so the
      * caller must not forward it to the interaction layer).
      */
-    private fun trackFourFingerTap(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                gestureDownMs = e.eventTime
-                gestureMaxPointers = 1
-                fourFingerActive = false
-                fourMoved = false
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                gestureMaxPointers = maxOf(gestureMaxPointers, e.pointerCount)
-                if (!fourFingerActive && e.pointerCount >= 4) {
-                    fourFingerActive = true
-                    val (cx, cy) = centroid(e)
-                    fourCx = cx; fourCy = cy
-                    cancelInteraction(e) // abort the pinch the controller already started
-                }
-                if (fourFingerActive) return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (fourFingerActive) {
-                    val (cx, cy) = centroid(e)
-                    if (kotlin.math.hypot((cx - fourCx).toDouble(), (cy - fourCy).toDouble()) > TAP_SLOP) {
-                        fourMoved = true
-                    }
-                    return true
-                }
-            }
-            MotionEvent.ACTION_POINTER_UP -> {
-                if (fourFingerActive) return true // wait for the last finger to lift
-            }
-            MotionEvent.ACTION_UP -> {
-                if (fourFingerActive) {
-                    fourFingerActive = false
-                    val quick = e.eventTime - gestureDownMs <= TAP_TIMEOUT_MS
-                    if (quick && !fourMoved && gestureMaxPointers == 4) onFourFingerTap?.invoke()
-                    return true
-                }
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                if (fourFingerActive) {
-                    fourFingerActive = false
-                    return true
-                }
-            }
-        }
-        return false
-    }
+    private val fourFingerTap = com.xnotes.canvas.FourFingerTap(resources.displayMetrics.density)
 
-    private fun centroid(e: MotionEvent): Pair<Float, Float> {
-        var sx = 0f; var sy = 0f
-        for (i in 0 until e.pointerCount) { sx += e.getX(i); sy += e.getY(i) }
-        return sx / e.pointerCount to sy / e.pointerCount
-    }
+    private fun trackFourFingerTap(e: MotionEvent): Boolean =
+        fourFingerTap.track(e, ::cancelInteraction) { onFourFingerTap?.invoke() }
 
     /** Forward a synthetic CANCEL so the interaction layer abandons its in-flight gesture. */
     private fun cancelInteraction(e: MotionEvent) {
@@ -363,8 +311,22 @@ class CanvasView @JvmOverloads constructor(
         return true
     }
 
-    override fun onHoverEvent(event: MotionEvent): Boolean =
-        hover?.invoke(event) ?: super.onHoverEvent(event)
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        stylusInput.hover(event)
+        val handled = hover?.invoke(event) == true
+        val pen = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+        return handled || (pen && stylusInput.enabled) || super.onHoverEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) {
+            stylusInput.reset()
+            val now = android.os.SystemClock.uptimeMillis()
+            val gone = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_EXIT, 0f, 0f, 0)
+            try { hover?.invoke(gone) } finally { gone.recycle() }
+        }
+    }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         genericMotion?.invoke(event)
@@ -382,6 +344,7 @@ class CanvasView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        stylusInput.reset()
         cacheExecutor?.shutdown()
         mainHandler.removeCallbacks(debugTick)
         mainHandler.removeCallbacks(sharpDebounce)
@@ -870,12 +833,6 @@ class CanvasView @JvmOverloads constructor(
     }
 
     companion object {
-        /** Max gesture duration (ms) still counted as a tap. */
-        private const val TAP_TIMEOUT_MS = 500L
-
-        /** Max centroid drift (viewport px) the four fingers may wander and still tap. */
-        private const val TAP_SLOP = 40.0
-
         /** How long the view must be still before the sharp viewport is rendered (ms). */
         private const val SHARP_SETTLE_MS = 90L
 

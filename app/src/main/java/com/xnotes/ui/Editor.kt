@@ -964,6 +964,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             settings.prefs.zoomLockPan,
             settings.prefs.detectShapes,
             settings.prefs.scrollMomentum,
+            settings.prefs.stylusHoverPreview,
+            settings.prefs.enhancedPalmRejection,
         )
         canvas.applyZoomRange(settings.prefs.canvasMinZoomPercent, settings.prefs.canvasMaxZoomPercent)
         canvas.onContentChanged = { scheduleCanvasAutosave() }
@@ -3046,6 +3048,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             p.zoomLockPan,
             p.detectShapes,
             p.scrollMomentum,
+            p.stylusHoverPreview,
+            p.enhancedPalmRejection,
         )
         infiniteOrNull?.applyZoomRange(p.canvasMinZoomPercent, p.canvasMaxZoomPercent)
         // Both surfaces' pads: the switch is about the device, not about one of them.
@@ -3055,6 +3059,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         useViewDefaultsFor(dark = resolvedAppearance(p) != "light")
         useThumbnailTheme()
         controller.fingerDraws = p.fingerDraws
+        controller.hoverPreviewEnabled = p.stylusHoverPreview
+        view.enhancedPalmRejection = p.enhancedPalmRejection
         controller.zoomLockPan = p.zoomLockPan
         controller.flingEnabled = p.scrollMomentum
         controller.detectShapes = p.detectShapes
@@ -7975,13 +7981,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /**
-     * The barrel double tap of an OPPO Pencil, which the device relays as a broadcast rather than as
-     * input (see [com.xnotes.platform.PenGestures]): the eraser in, and the tool it covered back out,
-     * exactly as [dispatchTapGesture]'s "toggle_eraser" action does for a pen's side button.
+     * A vendor barrel gesture follows the same preference as vendor double-tap key events.
+     * "toggle_eraser" restores the previous tool on the next gesture; "none" does nothing.
      */
     fun onPenDoubleTap() {
-        android.util.Log.i("xnotes-pen", "toggle eraser (double tap)")
-        dispatchTapGesture("toggle_eraser")
+        android.util.Log.i("xnotes-pen", "barrel double tap")
+        dispatchTapGesture(preferences.stylusDoubleTap)
     }
 
     fun penTapOwner(): Any = if (canvasOpen) infinite.document else state.document

@@ -471,9 +471,23 @@ class SettingsTest {
         assertEquals("undo", Preferences.fromJson(o).twoFingerTap)
     }
 
-    @Test fun fourFingerTapShowsTheDebugMenuByDefault() {
-        assertEquals("debug", Preferences.fromJson(JSONObject()).fourFingerTap)
-        assertEquals("debug", Preferences.fromJson(JSONObject().put("four_finger_tap", "explode")).fourFingerTap)
+    @Test fun retiredPenTipTapCannotBeEnabledByAnOldBackup() {
+        assertFalse(Preferences().penTipDoubleTap)
+        assertFalse(Preferences.fromJson(JSONObject().put("pen_tip_double_tap", true)).penTipDoubleTap)
+    }
+
+    @Test fun hoverPreviewAndPalmProtectionDefaultOnAndPreserveUserChoices() {
+        val defaults = Preferences.fromJson(JSONObject())
+        assertTrue(defaults.stylusHoverPreview)
+        assertTrue(defaults.enhancedPalmRejection)
+        val off = Preferences.fromJson(Preferences(stylusHoverPreview = false, enhancedPalmRejection = false).toJson())
+        assertFalse(off.stylusHoverPreview)
+        assertFalse(off.enhancedPalmRejection)
+    }
+
+    @Test fun fourFingerTapRedoesByDefaultAndPreservesExplicitChoices() {
+        assertEquals("redo", Preferences.fromJson(JSONObject()).fourFingerTap)
+        assertEquals("redo", Preferences.fromJson(JSONObject().put("four_finger_tap", "explode")).fourFingerTap)
         assertEquals("none", Preferences.fromJson(Preferences(fourFingerTap = "none").toJson()).fourFingerTap)
     }
 

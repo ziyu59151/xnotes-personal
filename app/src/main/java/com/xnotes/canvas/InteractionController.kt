@@ -73,6 +73,7 @@ import com.xnotes.core.pal.Pen
 import com.xnotes.core.pal.Renderer
 import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.core.pdf.MarkupPainter
+import com.xnotes.core.stroke.HeldShapeDrag
 import com.xnotes.core.stroke.RecognizedShape
 import com.xnotes.core.stroke.Scribble
 import com.xnotes.core.stroke.Sample
@@ -246,6 +247,8 @@ class InteractionController(
     var previousTool: Tool? = null
         private set
     var inkColor: Rgba = InkPalette.DEFAULT
+    var hoverPreviewEnabled: Boolean = true
+    private var hoverNib: Pt? = null // viewport-only; never inserted into the document/history
 
     /** Whether a finger draws (true) or pans (false). The stylus always uses the armed tool. */
     var fingerDraws: Boolean = false
@@ -345,7 +348,11 @@ class InteractionController(
     private var shapeAnchor = Pt.ZERO // where the shape being drawn was pressed
     private var dwellEligible = false
     /** A mid-stroke snap auto-selected a shape; show its menu once the pen lifts (endDraw). */
-    private var snappedSelectionPendingMenu = false
+    private var heldDrag: HeldShapeDrag? = null
+    private var heldInk: CanvasItem? = null
+    private var heldSource: Stroke? = null
+    private var lastDrawNib = Pt.ZERO
+    private var lastDrawTime = 0L
     /** This stroke began by dismissing an active selection; a bare tap then leaves no dot. */
     private var strokeDismissedSelection = false
 
@@ -697,6 +704,7 @@ class InteractionController(
         clearSelection()
         clearScreenshot()
         eraserCursor = null
+        hoverNib = null
         previousTool = tool
         tool = t
         onToolChanged(t)
@@ -741,6 +749,7 @@ class InteractionController(
     // --- touch entry point ---
 
     fun onTouch(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL) hoverNib = null
         if (touchTakenBack && e.actionMasked != MotionEvent.ACTION_DOWN) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -786,6 +795,9 @@ class InteractionController(
     }
 
     fun onHover(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            hoverNib = null; eraserCursor = null; requestRender()
+        }
         if (readOnly) return false
         if (handleHoverAction(e)) return true
         if (hoverConnect(e)) return true
@@ -796,6 +808,14 @@ class InteractionController(
             return true
         }
         val isEraserPointer = e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+        if (tool.isStroke && !isEraserPointer && hoverPreviewEnabled) {
+            hoverNib = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT || mode != PointerMode.IDLE ||
+                e.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS ||
+                state.pageIndexAtContent(state.viewportToContent(Pt(e.x.toDouble(), e.y.toDouble()))) == null) null
+            else Pt(e.x.toDouble(), e.y.toDouble())
+            requestRender()
+            return true
+        }
         if (tool != Tool.ERASER && !isEraserPointer) return false
         eraserCursor = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
             null
@@ -1425,6 +1445,8 @@ class InteractionController(
         stroke.addSample(Sample(first.x, first.y, pressure)) // first sample: t = 0
         steadier = Stabilizer.forStroke(cfg.stabilize && !straight, cfg.stabilizeTrail, cfg.stabilizeCrossover, speedScale)
         steadier?.start(down.x, down.y, 0.0)
+        lastDrawNib = downViewport
+        lastDrawTime = timeMs
         liveStroke = stroke
         strokePageIndex = pageIndex
         mode = PointerMode.DRAW
@@ -1442,6 +1464,12 @@ class InteractionController(
     private fun extendDraw(e: MotionEvent) {
         val idx = e.findPointerIndex(drawingPointerId)
         if (idx < 0) return
+        if (heldDrag != null) {
+            for (h in 0 until e.historySize) updateHeldShape(Pt(e.getHistoricalX(idx, h).toDouble(), e.getHistoricalY(idx, h).toDouble()), e.getHistoricalEventTime(h))
+            updateHeldShape(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()), e.eventTime)
+            requestRender()
+            return
+        }
         for (h in 0 until e.historySize) {
             addStrokePoint(
                 e.getHistoricalX(idx, h).toDouble(),
@@ -1460,6 +1488,8 @@ class InteractionController(
     }
 
     private fun addStrokePoint(vx: Double, vy: Double, pressure: Double, timeMs: Long, force: Boolean) {
+        lastDrawNib = Pt(vx, vy)
+        lastDrawTime = timeMs
         val stroke = liveStroke ?: return
         val pi = strokePageIndex ?: return
         if (state.pageRects.getOrNull(pi) == null) return
@@ -1623,6 +1653,27 @@ class InteractionController(
     }
 
     private fun endDraw(e: MotionEvent) {
+        if (heldDrag != null) {
+            val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
+            updateHeldShape(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()), e.eventTime, false)
+            val pi = strokePageIndex
+            val item = heldInk
+            val page = pi?.let { state.document.pages.getOrNull(it) }
+            if (page != null && item != null) {
+                page.items.add(item)
+                state.appendToCache(page, item)
+                history.push(AddItem(page, item))
+                state.document.dirty = true
+                onContentChanged()
+            }
+            clearHeldShape()
+            liveStroke = null
+            strokePageIndex = null
+            strokeDismissedSelection = false
+            mode = PointerMode.IDLE
+            requestRender()
+            return
+        }
         // Drop the dwell timer before the final sample so the lift can't re-arm or fire a snap.
         cancelDwell()
         dwellEligible = false
@@ -1631,8 +1682,6 @@ class InteractionController(
             e.getX(idx).toDouble(), e.getY(idx).toDouble(),
             if (drawingIsStylus) e.getPressure(idx).toDouble() else 1.0, e.eventTime, force = true,
         )
-        // A mid-stroke snap already committed a shape and cleared liveStroke, so this block is
-        // skipped and the freehand stroke is intentionally not also committed.
         val stroke = liveStroke
         val pi = strokePageIndex
         if (stroke != null && pi != null && !stroke.isEmpty) {
@@ -1669,11 +1718,6 @@ class InteractionController(
         snapCurrentEdge = null
         snapPenViewport = null
         mode = PointerMode.IDLE
-        // A mid-stroke snap left a shape selected; now that the gesture is idle, surface its menu.
-        if (snappedSelectionPendingMenu) {
-            snappedSelectionPendingMenu = false
-            refreshSelectionMenu()
-        }
         requestRender()
     }
 
@@ -1714,7 +1758,7 @@ class InteractionController(
     /** Fired when the pen has held still: snap the live stroke to a shape if it's a confident match. */
     private fun onDwellElapsed() {
         dwellRunnable = null
-        if (!dwellEligible) return
+        if (!dwellEligible || crossedSegments.isNotEmpty()) return
         val stroke = liveStroke ?: return
         val pi = strokePageIndex ?: return
         // A steadied stroke is judged as lifting it now would leave it, out to the nib.
@@ -1724,40 +1768,38 @@ class InteractionController(
         commitRecognizedShape(stroke, pi, rec)
     }
 
-    /** Replace the (uncommitted) live stroke with a recognized [ShapeItem], as one undoable add. */
+    /** Recognition starts a transient edit; only the eventual pen lift adds it to history. */
     private fun commitRecognizedShape(stroke: Stroke, pageIndex: Int, rec: RecognizedShape) {
-        val page = state.document.pages.getOrNull(pageIndex) ?: return
-        if (stroke.tool == Tool.HIGHLIGHTER) return commitSnapped(stroke, pageIndex, HighlighterShape.trace(stroke, rec) ?: return)
-        val strokeWidth = snappedShapeWidth(stroke)
-        val color = stroke.config.rgba // the as-drawn ink colour (not renderColor's alpha-scaled one)
-        val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
-        // A neon pen snaps to a neon shape.
-        val shape = rec.toShape(
-            color, strokeWidth, shapeConfig.fillFor(rec.kind, color), stroke.config.neon, stroke.config.neonStrength,
-            dashed, stroke.config.dashLength, stroke.config.dashGap,
-        )
-        commitSnapped(stroke, pageIndex, shape)
-    }
-
-    /** Swap the live [stroke] for [item], as one undoable add, and select it. */
-    private fun commitSnapped(stroke: Stroke, pageIndex: Int, item: CanvasItem) {
-        val page = state.document.pages.getOrNull(pageIndex) ?: return
-        page.items.add(item)
-        state.appendToCache(page, item)
-        history.push(AddItem(page, item))
-        state.document.dirty = true
-        // The stroke was never added to the page, so clearing liveStroke makes the live ink preview
-        // vanish the instant it snaps; the eventual pen-up in endDraw then commits nothing.
+        heldSource = stroke
+        val nib = state.toPageSpace(pageIndex, state.viewportToContent(lastDrawNib))
+        heldDrag = HeldShapeDrag(rec, nib, state.zoom / state.devicePxPerDp, lastDrawTime)
+        updateHeldShape(lastDrawNib, lastDrawTime)
+        if (heldInk == null) { clearHeldShape(); return }
         liveStroke = null
+        frontInk?.wet(null, null)
         dwellEligible = false
         cancelDwell()
-        // Auto-select the new shape so it can be resized right away. The menu only shows once the
-        // gesture settles, so flag it for the pen lift (endDraw) rather than mid-stroke here.
-        setSelection(listOf(Selected(pageIndex, item)))
-        snappedSelectionPendingMenu = true
-        onContentChanged()
         onHaptic()
         requestRender()
+    }
+
+    private fun updateHeldShape(viewport: Pt, time: Long, capture: Boolean = true) {
+        val drag = heldDrag ?: return
+        val stroke = heldSource ?: return
+        val pi = strokePageIndex ?: return
+        val rec = drag.update(state.toPageSpace(pi, state.viewportToContent(viewport)), time, capture)
+        heldInk = if (stroke.tool == Tool.HIGHLIGHTER) HighlighterShape.trace(stroke, rec)
+        else rec.toShape(
+            stroke.config.rgba, snappedShapeWidth(stroke), shapeConfig.fillFor(rec.kind, stroke.config.rgba),
+            stroke.config.neon, stroke.config.neonStrength, stroke.tool == Tool.DASHED,
+            stroke.config.dashLength, stroke.config.dashGap,
+        )
+    }
+
+    private fun clearHeldShape() {
+        heldDrag = null
+        heldSource = null
+        heldInk = null
     }
 
     /**
@@ -3930,6 +3972,7 @@ class InteractionController(
         longPressTextPage = -1
         dismissPressAt = null
         // Abort the in-progress gesture (keep eraser removals); commit any text edit.
+        clearHeldShape()
         commitTextEdit()
         liveStroke = null
         strokePageIndex = null
@@ -4806,6 +4849,10 @@ class InteractionController(
      * new document at (or believing it is at) its bottom, spuriously arming add-page on first scroll.
      */
     fun resetGestureState() {
+        clearHeldShape()
+        frontInk?.wet(null, null)
+        liveStroke = null
+        strokePageIndex = null
         stopFling()
         stopPageFlipAnimation()
         state.flipOffsetX = 0.0
@@ -4840,6 +4887,7 @@ class InteractionController(
     // --- PINCH ---
 
     private fun beginPinch(e: MotionEvent) {
+        clearHeldShape()
         liveStroke = null
         strokePageIndex = null
         dropTapeDraft()
@@ -4958,7 +5006,7 @@ class InteractionController(
         cancelLongPress()
         cancelDwell()
         dwellEligible = false
-        snappedSelectionPendingMenu = false
+        clearHeldShape()
         strokeDismissedSelection = false
         panMayCommitText = false
         stopFling()
@@ -5072,6 +5120,7 @@ class InteractionController(
             if (frontInk?.live != true) {
                 liveStroke?.let { stroke -> paintClippedToPage(r, strokePageIndex) { state.paintLiveStroke(r, stroke) } }
             }
+            heldInk?.let { ink -> paintClippedToPage(r, strokePageIndex) { ink.paint(r) } }
             pendingShape?.let { shape -> paintClippedToPage(r, shapePageIndex) { shape.paint(r) } }
             pendingTape?.let { tape -> paintClippedToPage(r, tapePageIndex) { tape.paint(r) } }
             connectorDraft?.let { d -> paintClippedToPage(r, connectorPage) { d.connector.paint(r) } }
@@ -5186,6 +5235,10 @@ class InteractionController(
         if ((tool == Tool.INSERT_SPACE && !readOnly) || insertSpace.active) insertSpace.drawViewport(r)
 
         // Eraser cursor (viewport space, after the transform is restored).
+        if (hoverPreviewEnabled && !readOnly && tool.isStroke && mode == PointerMode.IDLE) hoverNib?.let {
+            val cfg = configFor(tool)
+            r.fillCircle(it, HoverNib.radius(cfg, state.zoom), HoverNib.color(cfg, tool, inkColor))
+        }
         eraserCursor?.let {
             val radius = eraserRadius() * state.zoom
             r.strokeEllipse(it, radius, radius, Pen(state.palette.textDim, 1.3, cosmetic = true))

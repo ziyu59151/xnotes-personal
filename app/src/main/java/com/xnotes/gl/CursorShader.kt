@@ -20,7 +20,7 @@ class CursorShader(contextGen: Int) {
     fun release() = program.release()
 
     /** Draw a ring centred on device pixel ([cx], [cy]) with [radius] device pixels. */
-    fun draw(cx: Double, cy: Double, radius: Double, color: Rgba, viewportW: Int, viewportH: Int) {
+    fun draw(cx: Double, cy: Double, radius: Double, color: Rgba, viewportW: Int, viewportH: Int, filled: Boolean = false) {
         if (viewportW <= 0 || viewportH <= 0 || radius <= 0.0) return
         val pad = RING_WIDTH_PX + 2.0
         val x0 = ((cx - radius - pad) / viewportW * 2.0 - 1.0).coerceIn(-1.0, 1.0)
@@ -32,6 +32,7 @@ class CursorShader(contextGen: Int) {
         program.set("uCenter", cx.toFloat(), cy.toFloat())
         program.set("uRadius", radius.toFloat())
         program.set("uWidth", RING_WIDTH_PX.toFloat())
+        program.set("uFilled", if (filled) 1f else 0f)
         program.set("uViewportH", viewportH.toFloat())
         program.set("uColor", color.r / 255f, color.g / 255f, color.b / 255f, color.a / 255f)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -57,13 +58,15 @@ class CursorShader(contextGen: Int) {
             uniform vec2 uCenter;
             uniform float uRadius;
             uniform float uWidth;
+            uniform float uFilled;
             uniform float uViewportH;
             uniform vec4 uColor;
             out vec4 fragColor;
             void main() {
                 // GL counts y up from the bottom; the cursor arrives in top-left device pixels.
                 vec2 p = vec2(gl_FragCoord.x, uViewportH - gl_FragCoord.y);
-                float d = abs(length(p - uCenter) - uRadius);
+                float edge = length(p - uCenter) - uRadius;
+                float d = uFilled > 0.5 ? edge + uWidth * 0.5 : abs(edge);
                 float a = 1.0 - smoothstep(uWidth * 0.5 - 0.5, uWidth * 0.5 + 0.5, d);
                 if (a <= 0.0) discard;
                 fragColor = vec4(uColor.rgb, uColor.a * a);

@@ -27,6 +27,8 @@ data class FrameState(
     val cursorY: Double = 0.0,
     val cursorRadius: Double = 0.0,
     val cursorVisible: Boolean = false,
+    val cursorFilled: Boolean = false,
+    val cursorTint: Rgba? = null,
     /** Whether to draw the minimap, and what it should map. */
     val minimapVisible: Boolean = false,
     val contentBounds: com.xnotes.core.geometry.Rect? = null,
@@ -179,7 +181,7 @@ class GlRenderer : GLSurfaceView.Renderer {
 
         scene?.drawContent(f)
         if (f.cursorVisible) {
-            cursor?.draw(f.cursorX, f.cursorY, f.cursorRadius, cursorColor(f.paper), f.widthPx, f.heightPx)
+            cursor?.draw(f.cursorX, f.cursorY, f.cursorRadius, f.cursorTint ?: cursorColor(f.paper), f.widthPx, f.heightPx, f.cursorFilled)
         }
         sampleFrame(started)
         // After the draw and before the swap, which is the earliest point at which this frame's

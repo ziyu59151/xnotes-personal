@@ -39,7 +39,7 @@ object PenGestures {
     }
 }
 
-/** Receives the barrel double tap of an OPPO Pencil, relayed by the device's IPeManager service. */
+/** Registered only while the editor is visible; a manifest receiver misses vendor implicit broadcasts. */
 class OplusPenReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

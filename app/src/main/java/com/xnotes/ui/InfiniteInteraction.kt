@@ -37,6 +37,7 @@ import com.xnotes.core.shapes.ShapeKind
 import com.xnotes.core.stroke.Sample
 import com.xnotes.core.stroke.Scribble
 import com.xnotes.core.stroke.HighlighterShape
+import com.xnotes.core.stroke.HeldShapeDrag
 import com.xnotes.core.stroke.ShapeRecognizer
 import com.xnotes.core.stroke.Stabilizer
 import com.xnotes.core.stroke.StrokeSimplify
@@ -88,6 +89,7 @@ class InfiniteInteraction(
     private val onEraseLifted: () -> Unit = {},
     /** Where the eraser cursor sits in viewport pixels, and how wide, or null to hide it. */
     private val onEraserCursor: (Pt?, Double) -> Unit = { _, _ -> },
+    private val onInkCursor: (Pt?, Double, Rgba) -> Unit = { _, _, _ -> },
     /** The shape or connector being drawn, re-tessellated as it grows, or null to clear the preview. */
     private val onPendingShape: (CanvasItem?) -> Unit = {},
     /** A finished shape or connector: add it to the document and push the undo command. */
@@ -158,11 +160,13 @@ class InfiniteInteraction(
         set(value) {
             // Leaving the shape tool ends a polygon placed corner by corner, keeping what is down.
             if (value != field && value != Tool.SHAPE) finishPolygonDraft()
+            if (value != field) { onInkCursor(null, 0.0, inkColor()); onEraserCursor(null, 0.0) }
             field = value
         }
 
     /** Whether a finger draws, or pans instead. Mirrors the paged canvas's preference. */
     var fingerDraws: Boolean = false
+    var hoverPreviewEnabled: Boolean = true
 
     /** Tool the stylus side button arms while it is held; null leaves the button alone. */
     var penButtonTool: Tool? = Tool.ERASER
@@ -187,6 +191,11 @@ class InfiniteInteraction(
     private var eraseSession: EraseSession? = null
 
     // The shape being dragged out with the shape tool.
+    private var heldDrag: HeldShapeDrag? = null
+    private var heldSource: Stroke? = null
+    private var heldInk: CanvasItem? = null
+    private var lastDrawNib = Pt.ZERO
+    private var lastDrawTime = 0L
     private var pendingShape: ShapeItem? = null
 
     // Tape being laid: the press, the farthest the drag has gone from it, and a freehand band's path.
@@ -335,6 +344,7 @@ class InfiniteInteraction(
     private var touchTakenBack = false
 
     fun onTouch(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL) onInkCursor(null, 0.0, inkColor())
         if (touchTakenBack && e.actionMasked != MotionEvent.ACTION_DOWN) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -457,6 +467,9 @@ class InfiniteInteraction(
 
     /** Drop any in-flight gesture and stop a glide, so a document swap cannot bleed into the next. */
     fun resetGestureState() {
+        clearHeldShape()
+        cancelDwell()
+        dwellEligible = false
         stopFling()
         cancelLongPress()
         longPressPrevTool = null
@@ -757,6 +770,7 @@ class InfiniteInteraction(
     }
 
     private fun abortGesture() {
+        if (heldDrag != null) clearHeldShape()
         cancelLongPress()
         if (mode == CanvasPointerMode.DRAW) abandonStroke()
         if (mode == CanvasPointerMode.ERASE) endErase()
@@ -824,6 +838,8 @@ class InfiniteInteraction(
         stroke.addSample(Sample(p.x, p.y, pressureOf(e, 0)))
         steadier = Stabilizer.forStroke(config.stabilize && !straight, config.stabilizeTrail, config.stabilizeCrossover, speedScale)
         steadier?.start(p.x, p.y, 0.0)
+        lastDrawNib = Pt(vx, vy)
+        lastDrawTime = e.eventTime
         liveStroke = stroke
         mode = CanvasPointerMode.DRAW
         // Pens and the highlighter arm the snap; a straight-line drag never becomes a shape.
@@ -837,6 +853,12 @@ class InfiniteInteraction(
     private fun extendDraw(e: MotionEvent) {
         val idx = e.findPointerIndex(drawingPointerId)
         if (idx < 0) return
+        if (heldDrag != null) {
+            for (h in 0 until e.historySize) updateHeldShape(Pt(e.getHistoricalX(idx, h).toDouble(), e.getHistoricalY(idx, h).toDouble()), e.getHistoricalEventTime(h))
+            updateHeldShape(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()), e.eventTime)
+            requestRender()
+            return
+        }
         // Historical points first: the digitizer batches several samples into one event, and
         // dropping them coarsens a fast stroke into visible chords.
         for (h in 0 until e.historySize) {
@@ -863,6 +885,8 @@ class InfiniteInteraction(
     }
 
     private fun addStrokePoint(vx: Double, vy: Double, pressure: Double, timeMs: Long, force: Boolean) {
+        lastDrawNib = Pt(vx, vy)
+        lastDrawTime = timeMs
         val stroke = liveStroke ?: return
         val nib = viewport.viewportToContent(Pt(vx, vy))
         var t = (timeMs - strokeStartTimeMs).toDouble()
@@ -896,6 +920,15 @@ class InfiniteInteraction(
     }
 
     private fun endDraw(e: MotionEvent) {
+        if (heldDrag != null) {
+            val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
+            updateHeldShape(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()), e.eventTime, false)
+            val item = heldInk
+            clearHeldShape()
+            strokeDismissedSelection = false
+            if (item != null) onCommitShape(item)
+            return
+        }
         cancelDwell()
         dwellEligible = false
         val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
@@ -1748,6 +1781,14 @@ class InfiniteInteraction(
 
     /** A hovering pen lights the connection point under it while a connector is armed. */
     fun onHover(e: MotionEvent): Boolean {
+        val gone = e.actionMasked == MotionEvent.ACTION_HOVER_EXIT
+        if (gone) { onInkCursor(null, 0.0, inkColor()); onEraserCursor(null, 0.0) }
+        if (tool.isStroke && hoverPreviewEnabled) {
+            val cfg = configFor(tool)
+            val at = if (!gone && mode == CanvasPointerMode.IDLE && e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Pt(e.x.toDouble(), e.y.toDouble()) else null
+            onInkCursor(at, com.xnotes.canvas.HoverNib.radius(cfg, viewport.zoom), com.xnotes.canvas.HoverNib.color(cfg, tool, inkColor()))
+            return true
+        }
         val hovering = connecting && mode == CanvasPointerMode.IDLE && e.actionMasked != MotionEvent.ACTION_HOVER_EXIT
         val hot = if (hovering) listOfNotNull(glueHitAt(viewport.viewportToContent(Pt(e.x.toDouble(), e.y.toDouble())))?.point?.at) else emptyList()
         if (hot != connectHot) {
@@ -1832,27 +1873,37 @@ class InfiniteInteraction(
         val path = stroke.tip?.let { stroke.samples + it } ?: stroke.samples
         if (path.size < InteractionController.SHAPE_MIN_SAMPLES) return
         val rec = ShapeRecognizer.recognize(path) ?: return
-        val width = InteractionController.snappedShapeWidth(stroke)
-        val color = stroke.config.rgba // the as-drawn colour, not the alpha-scaled render one
-        val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
-        val shape: CanvasItem = if (stroke.tool == Tool.HIGHLIGHTER) HighlighterShape.trace(stroke, rec) ?: return
-        else rec.toShape(
-            color, width, shapeConfig().fillFor(rec.kind, color), stroke.config.neon, stroke.config.neonStrength,
-            dashed, stroke.config.dashLength, stroke.config.dashGap,
-        )
-        // The stroke was never committed, so dropping it makes the wet ink vanish the moment it
-        // snaps; the eventual pen up then commits nothing.
+        heldSource = stroke
+        heldDrag = HeldShapeDrag(rec, viewport.viewportToContent(lastDrawNib), viewport.zoom / devicePxPerDp(), lastDrawTime)
+        updateHeldShape(lastDrawNib, lastDrawTime)
+        if (heldInk == null) { clearHeldShape(); return }
         liveStroke = null
-        onWetStroke(null)
         dwellEligible = false
         cancelDwell()
-        onCommitShape(shape)
-        mode = CanvasPointerMode.IDLE
-        // Leave the new shape selected, as a note does, so it can be resized or turned straight
-        // away. The chrome only shows over a settled selection, so the handles arrive at pen up.
-        selection()?.select(listOf(shape))
-        onSelectionChanged()
         requestRender()
+    }
+
+    private fun updateHeldShape(nib: Pt, time: Long, capture: Boolean = true) {
+        val drag = heldDrag ?: return
+        val stroke = heldSource ?: return
+        val rec = drag.update(viewport.viewportToContent(nib), time, capture)
+        val item = if (stroke.tool == Tool.HIGHLIGHTER) HighlighterShape.trace(stroke, rec)
+        else rec.toShape(
+            stroke.config.rgba, InteractionController.snappedShapeWidth(stroke), shapeConfig().fillFor(rec.kind, stroke.config.rgba),
+            stroke.config.neon, stroke.config.neonStrength, stroke.tool == Tool.DASHED,
+            stroke.config.dashLength, stroke.config.dashGap,
+        )
+        heldInk = item
+        onWetStroke(item as? Stroke)
+        onPendingShape(item as? ShapeItem)
+    }
+
+    private fun clearHeldShape() {
+        heldDrag = null
+        heldSource = null
+        heldInk = null
+        onWetStroke(null)
+        onPendingShape(null)
     }
 
     // --- erasing ---
@@ -1900,6 +1951,9 @@ class InfiniteInteraction(
 
     /** Drop the wet stroke without committing it, when a second finger turns the gesture into a zoom. */
     private fun abandonStroke() {
+        if (heldDrag != null) clearHeldShape()
+        cancelDwell()
+        dwellEligible = false
         liveStroke = null
         onWetStroke(null)
     }

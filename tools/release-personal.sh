@@ -15,6 +15,7 @@ apk=app/build/outputs/apk/debug/app-debug.apk
 buildtools="$ANDROID_HOME/build-tools/36.0.0"
 badging=$("$buildtools/aapt" dump badging "$apk")
 package=$(echo "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+version=$(echo "$badging" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
 code=$(echo "$badging" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
 [ "$package" = com.xnotes.debug ]
 [[ "$code" =~ ^[1-9][0-9]*$ ]]
@@ -32,7 +33,7 @@ cp "$apk" "$out/$asset"
 cp "$apk" "$out/xnotes-personal.apk"
 cp "$notes" "$out/notes.md"
 printf '\nSource commit: `%s`\nPackage: `com.xnotes.debug` · versionCode: `%s`\n' "$(git rev-parse HEAD)" "$code" >> "$out/notes.md"
-gh release create "$tag" "$out/$asset" "$out/xnotes-personal.apk" --repo "$repo" --target "$(git rev-parse HEAD)" --draft --title "Xnotes Personal $code" --notes-file "$out/notes.md"
+gh release create "$tag" "$out/$asset" "$out/xnotes-personal.apk" --repo "$repo" --target "$(git rev-parse HEAD)" --draft --title "Xnotes $version" --notes-file "$out/notes.md"
 local_digest=$(shasum -a 256 "$out/$asset" | awk '{print $1}')
 release_id=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name == \"$tag\") | .id")
 remote_digest=$(gh api "repos/$repo/releases/$release_id" --jq ".assets[] | select(.name == \"$asset\") | .digest")

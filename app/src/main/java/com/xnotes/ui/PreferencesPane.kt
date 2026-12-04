@@ -286,6 +286,10 @@ fun PreferencesPane(
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_input))
             PreferenceToggle(stringResource(R.string.pref_finger_draws), prefs.fingerDraws) { update(prefs.copy(fingerDraws = it)) }
+            PreferenceToggle(stringResource(R.string.pref_hover_preview), prefs.stylusHoverPreview) { update(prefs.copy(stylusHoverPreview = it)) }
+            Text(stringResource(R.string.pref_hover_preview_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+            PreferenceToggle(stringResource(R.string.pref_enhanced_palm), prefs.enhancedPalmRejection) { update(prefs.copy(enhancedPalmRejection = it)) }
+            Text(stringResource(R.string.pref_enhanced_palm_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
             PreferenceToggle(stringResource(R.string.pref_scroll_momentum), prefs.scrollMomentum) { update(prefs.copy(scrollMomentum = it)) }
             PreferenceLabel(stringResource(R.string.pref_zoom_lock_pan))
             FlowRow(
@@ -315,13 +319,12 @@ fun PreferencesPane(
             }
             PreferenceLabel(stringResource(R.string.pref_stylus_double_tap))
             OptionChips(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
-            PreferenceToggle("笔尖双击切换橡皮擦", prefs.penTipDoubleTap) { update(prefs.copy(penTipDoubleTap = it)) }
-            PreferenceLabel("笔尖双击间隔")
-            OptionChips(listOf("short" to "短", "long" to "长"), prefs.penTipTapInterval) { update(prefs.copy(penTipTapInterval = it)) }
+            Text(stringResource(R.string.pref_stylus_double_tap_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
             PreferenceLabel(stringResource(R.string.pref_two_finger_tap))
             OptionChips(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
             PreferenceLabel(stringResource(R.string.pref_four_finger_tap))
             OptionChips(tapOptions, prefs.fourFingerTap) { update(prefs.copy(fourFingerTap = it)) }
+            Text(stringResource(R.string.pref_four_finger_tap_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
             PreferenceToggle(stringResource(R.string.pref_volume_keys_turn_pages), prefs.volumeKeysTurnPages) { update(prefs.copy(volumeKeysTurnPages = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())

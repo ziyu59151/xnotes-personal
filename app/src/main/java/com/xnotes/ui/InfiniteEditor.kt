@@ -122,6 +122,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         onEraseEnd = { commitErase(it) },
         onEraseLifted = { maybeSwitchBackAfterErase() },
         onEraserCursor = { at, radius -> view.setEraserCursor(at, radius) },
+        onInkCursor = { at, radius, color -> view.setInkCursor(at, radius, color) },
         onPendingShape = { publishPendingShape(it) },
         onCommitShape = { commitItem(it) },
         shapeConfig = { shapeConfig },
@@ -2143,8 +2144,13 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         zoomLockPan: String,
         detectShapes: Boolean,
         scrollMomentum: Boolean,
+        hoverPreview: Boolean = true,
+        enhancedPalmRejection: Boolean = true,
     ) {
         interaction.fingerDraws = fingerDraws
+        interaction.hoverPreviewEnabled = hoverPreview
+        view.enhancedPalmRejection = enhancedPalmRejection
+        if (!hoverPreview) view.setInkCursor(null, 0.0, inkColor)
         interaction.flingEnabled = scrollMomentum
         interaction.penButtonTool = penButtonTool
         interaction.penButton2Tool = penButton2Tool

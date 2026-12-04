@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_hover_preview">Hover nib preview</string>
+    <string name="pref_hover_preview_help">Preview the active ink color and nib size without saving ink. The device controls the hover range; some devices do not provide enough height information to limit it in millimetres.</string>
+    <string name="pref_enhanced_palm">Enhanced writing palm rejection</string>
+    <string name="pref_enhanced_palm_help">Ignore small hand contacts while the pen is near and briefly after it leaves. A fresh, quick two-finger gesture can still pan, zoom or undo.</string>
     <string name="app_name" translatable="false">xnotes</string>
 
     <!-- Tools and toolbar items -->
@@ -465,7 +469,9 @@
     <string name="pref_two_finger_tap">Two-finger tap</string>
     <string name="pref_three_finger_tap">Three-finger tap</string>
     <string name="pref_four_finger_tap">Four-finger tap</string>
-    <string name="pref_stylus_double_tap">Stylus double-tap</string>
+    <string name="pref_stylus_double_tap">Pen barrel double-tap</string>
+    <string name="pref_stylus_double_tap_help">Tap the sensor near the front of the barrel, not the screen. The pen and system must deliver the gesture to this app; enable it in system pen settings on supported devices.</string>
+    <string name="pref_four_finger_tap_help">Tap with four fingertips naturally side by side. Sliding, holding and palm contact do not count. System multi-finger shortcuts may take over this gesture.</string>
     <string name="pref_new_notes">New notes</string>
     <string name="pref_filename_template">Filename template</string>
     <string name="pref_page">Page</string>
