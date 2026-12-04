@@ -1,9 +1,24 @@
-# --- Planning / spec / AI artifacts (never commit) ---
+# --- Personal Codex instructions, configuration and runtime state ---
+# This project keeps personal agent guidance local; public docs remain tracked.
+AGENTS.md
+AGENTS.override.md
+.codex/
+.agents/
+
+# --- Legacy Claude local artifacts (also kept private) ---
 CLAUDE.md
+CLAUDE.local.md
 .claude/
+
+# --- Local handovers, verification logs and device backups ---
+/HANDOVER.md
+/docs/personal/development-skill.md
+/docs/personal/VERIFICATION.md
+/device-backups/
 
 # --- Gradle ---
 .gradle/
+.kotlin/
 build/
 **/build/
 # PDFium's build/ headers are vendored sources, not build output.
@@ -23,6 +38,11 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
 
 # --- Misc ---
 .DS_Store

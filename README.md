@@ -31,7 +31,7 @@
 - 偏好设置提供外部文件三档访问控制，默认仅访问用户选择授权的文件和目录。
 - GitHub 应用内更新提示、下载完整性校验及系统覆盖安装。
 
-[改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md) · [验证记录](docs/personal/VERIFICATION.md)
+[改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md)
 
 ## 界面预览
 

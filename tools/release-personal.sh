@@ -4,8 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 notes=${1:?Usage: tools/release-personal.sh notes.md}
 test -f "$notes"
-export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
-export ANDROID_HOME=${ANDROID_HOME:-/Users/ziyu/Documents/deepseek-harness/default-workspace/toolchain/android-sdk}
+: "${JAVA_HOME:?Set JAVA_HOME to JDK 21}"
+export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+: "${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}"
 repo=ziyu59151/xnotes-personal
 [ "$(gh repo view "$repo" --json visibility --jq .visibility)" = PUBLIC ] || { echo 'Download repository must be public; no visibility changes were made.' >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo 'Commit reviewed changes before publishing.' >&2; exit 1; }
