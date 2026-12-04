@@ -20,7 +20,7 @@ import java.security.MessageDigest
 
 /** Process-wide work survives a sidebar collapse and activity recreation. No credentials in the APK. */
 object AppUpdates {
-    private const val REPOSITORY = "ziyu59151/xnotes-personal-releases"
+    private const val REPOSITORY = "ziyu59151/xnotes-personal"
     data class State(val release: UpdateRelease? = null, val downloading: Boolean = false, val percent: Int = 0, val ready: File? = null)
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()

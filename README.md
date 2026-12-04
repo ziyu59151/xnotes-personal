@@ -8,16 +8,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk"><img src="docs/android-download.svg" width="240" alt="下载 Android 版 APK" /></a>
+  <a href="https://github.com/ziyu59151/xnotes-personal/releases/latest/download/xnotes-personal.apk"><img src="docs/android-download.svg" width="240" alt="下载 Android 版 APK" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+" />
 </p>
 
 ## 安装与更新
 
-从[下载最新版 APK](https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk)直接获取安卓安装包。
+从[下载最新版 APK](https://github.com/ziyu59151/xnotes-personal/releases/latest/download/xnotes-personal.apk)直接获取安卓安装包。
 本版包名 `com.xnotes.debug`，可以与原版共存；后续直接覆盖安装，避免卸载丢失应用存储中的笔记。
 首页侧边栏发现更新后显示入口，点击下载并打开系统安装确认。首次安装需允许来自该来源的应用。
+
+从 Personal 78 起，源码、安装包、更新和问题反馈统一在本仓库。77 及更早版本需要从上方链接手动覆盖安装一次，之后恢复应用内更新；请勿卸载旧版。
 
 ## 个人定制
 

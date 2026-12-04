@@ -33,7 +33,7 @@ About has no sponsorship or official-store entry. Feedback links target the publ
 
 ## Repository and publishing
 
-The user explicitly made `ziyu59151/xnotes-personal` public on 2026-12-04. Keep it public. Existing APKs still update through `ziyu59151/xnotes-personal-releases`; preserve that compatibility endpoint when consolidating future releases. See docs/personal/UPDATES.md.
+The user made `ziyu59151/xnotes-personal` public on 2026-12-04 and subsequently requested consolidation: Personal 78+ source, APK releases, updates and feedback use this one public repository. The old `ziyu59151/xnotes-personal-releases` repository is private by explicit request. Personal 77 and earlier need one manual in-place APK update; do not promise automatic migration or restore the old public endpoint. See docs/personal/UPDATES.md.
 
 Keep MIT notices, upstream credit and bundled dependency licenses. Preserve upstream genealogy; current snapshot master was created without a common ancestor, so ordinary upstream merges require a deliberate maintenance plan. Do not rewrite remote history routinely.
 

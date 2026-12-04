@@ -57,7 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val REPO_URL = "https://github.com/ziyu59151/xnotes-personal-releases"
+private const val REPO_URL = "https://github.com/ziyu59151/xnotes-personal"
 private const val UPSTREAM_URL = "https://github.com/shardulvs/xnotes-android"
 private const val ISSUES_URL = "$REPO_URL/issues/new"
 private const val LICENSE_URL = "https://github.com/shardulvs/xnotes-android/blob/master/LICENSE"

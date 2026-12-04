@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateReleaseTest {
-    private val repo = "owner/downloads"
+    private val repo = "ziyu59151/xnotes-personal"
     private fun release(code: Int = 75): JSONObject = JSONObject().put("tag_name", "personal-$code")
         .put("assets", JSONArray().put(JSONObject().put("name", "xnotes-personal-$code.apk")
             .put("browser_download_url", "https://github.com/$repo/releases/download/personal-$code/xnotes-personal-$code.apk")
@@ -31,7 +31,8 @@ class UpdateReleaseTest {
     @Test fun rejectsWrongHostRepositoryAndInsecureTransport() {
         for (url in listOf("https://github.com.evil.test/$repo/releases/download/personal-75/xnotes-personal-75.apk",
             "http://github.com/$repo/releases/download/personal-75/xnotes-personal-75.apk",
-            "https://github.com/other/repo/releases/download/personal-75/xnotes-personal-75.apk")) {
+            "https://github.com/other/repo/releases/download/personal-75/xnotes-personal-75.apk",
+            "https://github.com/ziyu59151/xnotes-personal-releases/releases/download/personal-75/xnotes-personal-75.apk")) {
             val json = release()
             json.getJSONArray("assets").getJSONObject(0).put("browser_download_url", url)
             assertNull(parse(json))

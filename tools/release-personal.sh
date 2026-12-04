@@ -6,7 +6,7 @@ notes=${1:?Usage: tools/release-personal.sh notes.md}
 test -f "$notes"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
 export ANDROID_HOME=${ANDROID_HOME:-/Users/ziyu/Documents/deepseek-harness/default-workspace/toolchain/android-sdk}
-repo=ziyu59151/xnotes-personal-releases
+repo=ziyu59151/xnotes-personal
 [ "$(gh repo view "$repo" --json visibility --jq .visibility)" = PUBLIC ] || { echo 'Download repository must be public; no visibility changes were made.' >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo 'Commit reviewed changes before publishing.' >&2; exit 1; }
 ./gradlew assembleDebug testDebugUnitTest --console=plain
@@ -31,7 +31,7 @@ cp "$apk" "$out/$asset"
 cp "$apk" "$out/xnotes-personal.apk"
 cp "$notes" "$out/notes.md"
 printf '\nSource commit: `%s`\nPackage: `com.xnotes.debug` · versionCode: `%s`\n' "$(git rev-parse HEAD)" "$code" >> "$out/notes.md"
-gh release create "$tag" "$out/$asset" "$out/xnotes-personal.apk" --repo "$repo" --draft --title "Xnotes Personal $code" --notes-file "$out/notes.md"
+gh release create "$tag" "$out/$asset" "$out/xnotes-personal.apk" --repo "$repo" --target "$(git rev-parse HEAD)" --draft --title "Xnotes Personal $code" --notes-file "$out/notes.md"
 local_digest=$(shasum -a 256 "$out/$asset" | awk '{print $1}')
 release_id=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name == \"$tag\") | .id")
 remote_digest=$(gh api "repos/$repo/releases/$release_id" --jq ".assets[] | select(.name == \"$asset\") | .digest")
