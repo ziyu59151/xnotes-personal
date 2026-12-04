@@ -76,4 +76,3 @@ How a pen's button behaves depends on what the pen reports to Android:
 You set all of these in Preferences, under Input.
 
 **If your pen is not listed above** and its button doesn't work, install [stylus diagnostics](https://github.com/shardulvs/stylus-diagnostics/releases), record yourself pressing the button, and attach the report to a [new issue](https://github.com/shardulvs/xnotes-android/issues/new). If Android passes the button to apps at all, support can usually be added.
-
