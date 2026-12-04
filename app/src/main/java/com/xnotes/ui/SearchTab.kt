@@ -1,5 +1,7 @@
 package com.xnotes.ui
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +89,18 @@ internal fun SearchTab(editor: Editor) {
     val results = editor.searchResults
     Column(Modifier.fillMaxSize()) {
         QueryField(editor)
+        editor.bookmarkVersion
+        if (editor.searchQuery.isNotBlank()) {
+            val needle = editor.searchQuery.trim()
+            val marks = (editor.bookmarks + editor.customOutline).filter { it.label.contains(needle, ignoreCase = !editor.searchMatchCase) }
+            val outlines = editor.tableOfContentsPages().filter { it.first.title.contains(needle, ignoreCase = !editor.searchMatchCase) }
+            if (marks.isNotEmpty() || outlines.isNotEmpty()) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+                    items(marks.size) { i -> val m = marks[i]; MenuItem("${if (m.outline) "大纲" else "书签"} · ${m.label} · ${m.page + 1}", XnotesIcons.bookmark) { editor.goToPage(m.page); focusManager.clearFocus() } }
+                    items(outlines.size) { i -> val (entry, page) = outlines[i]; MenuItem("目录 · ${entry.title} · ${page + 1}", XnotesIcons.list) { editor.goToPage(page); focusManager.clearFocus() } }
+                }
+            }
+        }
         QueryBar(editor, results)
         Progress(results)
         Box(Modifier.fillMaxWidth().weight(1f)) {

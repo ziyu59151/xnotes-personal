@@ -562,13 +562,14 @@ class OpenTabs internal constructor(private val app: Editor) {
     internal fun moved(old: String, new: String, name: String?) {
         for (tab in tabs.values) {
             val uri = tab.uri ?: continue
-            if (uri != old && !app.isSameDocument(uri, old)) continue
-            tab.uri = new
-            name?.let { tab.name = it }
+            val target = app.relocatedUri(uri, old, new) ?: continue
+            val renamed = name.takeIf { app.isSameDocument(uri, old) }
+            tab.uri = target
+            renamed?.let { tab.name = it }
             when (val p = tab.parked) {
-                is ParkedNote -> { p.document.path = new; name?.let { p.document.displayName = it } }
-                is ParkedCanvas -> { p.document.path = new; name?.let { p.document.displayName = it } }
-                null -> paneOf(tab.id)?.followMove(uri, new, name)
+                is ParkedNote -> { p.document.path = target; p.inSession = false; renamed?.let { p.document.displayName = it } }
+                is ParkedCanvas -> { p.document.path = target; p.inSession = false; renamed?.let { p.document.displayName = it } }
+                null -> paneOf(tab.id)?.followMove(uri, target, renamed)
             }
         }
     }

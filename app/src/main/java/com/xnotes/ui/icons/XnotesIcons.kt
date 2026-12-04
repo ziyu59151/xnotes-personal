@@ -19,6 +19,11 @@ import androidx.compose.ui.unit.dp
  * previous subpath's current point, not the origin, and the stroke lands off-canvas.
  */
 object XnotesIcons {
+    val addPage = icon("M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Z", "M14 2v7h7", "M8 15h8", "M12 11v8")
+    val goToPage = icon("M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Z", "M14 2v7h7", "M9 12h5l-2 7")
+    val penNib = icon("M12 3L5 14l7 7 7-7-7-11Z", "M12 3v9", "M10.5 13.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0", "M8 20h8")
+    val markerPen = icon("M14 3l7 7-9 9-7-7 9-9Z", "M5 12l-2 6 3 3 6-2", "M3 21h6", "M11 6l7 7")
+
 
     private fun icon(vararg pathData: String): ImageVector = build(24f, pathData)
 
@@ -201,6 +206,11 @@ object XnotesIcons {
     val fontFace = icon("M12 4v16", "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2", "M9 20h6")
     val trash = icon("M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")
     val close = icon("M18 6 6 18", "M6 6l12 12")
+    val exportPage = icon("M5 3h10l4 4v14H5ZM15 3v5h4M12 18V10M9 13l3-3 3 3")
+    val exportBook = icon("M4 4h13a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2ZM4 17h16M7 4v13M13 14V7M10 10l3-3 3 3")
+    val library = icon("M3 4h4v16H3ZM10 3h4v17h-4ZM17 4h4v16h-4ZM3 7h4M10 6h4M17 7h4M3 17h4M10 17h4M17 17h4")
+    val star = icon("M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01Z")
+    val starFilled = solid("M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01Z")
     val bookmark = icon("M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z")
     val bookmarkFilled = solid("M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z")
     val contents = icon("M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01")

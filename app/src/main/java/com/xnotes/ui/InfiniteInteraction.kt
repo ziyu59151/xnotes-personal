@@ -660,7 +660,7 @@ class InfiniteInteraction(
             if (mode == CanvasPointerMode.DRAW) abandonStroke()
             if (mode == CanvasPointerMode.TAPE) abandonTape()
             // A finger erase yields to a pinch: commit what it already removed rather than lose it.
-            if (mode == CanvasPointerMode.ERASE) endErase()
+            if (mode == CanvasPointerMode.ERASE) { endErase(cancel = e.eventTime - e.downTime <= 120) }
             beginPinch(e)
         }
     }
@@ -1890,11 +1890,11 @@ class InfiniteInteraction(
         requestRender()
     }
 
-    private fun endErase() {
+    private fun endErase(cancel: Boolean = false) {
         val session = eraseSession ?: return
         eraseSession = null
         onEraserCursor(null, 0.0)
-        onEraseEnd(session)
+        if (cancel) session.buildCommand()?.undo() else onEraseEnd(session)
         requestRender()
     }
 

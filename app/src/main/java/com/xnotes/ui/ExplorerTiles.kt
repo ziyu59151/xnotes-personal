@@ -1,5 +1,9 @@
 package com.xnotes.ui
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -33,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -255,6 +261,7 @@ internal fun ThumbImage(img: ImageBitmap?, whole: Boolean, modifier: Modifier = 
 /** The kind and page-count badges a thumbnail carries, as far as the view shows them. */
 @Composable
 internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
+    FavoriteCorner(b, e)
     Box(Modifier.fillMaxSize().padding(inset)) {
         val kind = b.kind(e)
         if (b.view.showKind && (kind == EntryKind.PDF || kind == EntryKind.CANVAS)) {
@@ -262,7 +269,7 @@ internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
         }
         val pages = b.pages(e)
         if (b.view.showPages && pages > 1) TileBadge(XnotesIcons.pages, "$pages", Modifier.align(Alignment.BottomEnd))
-        ExportRing(e, Modifier.align(Alignment.TopEnd))
+        ExportRing(e, Modifier.align(Alignment.TopStart))
     }
 }
 
@@ -302,10 +309,46 @@ private fun EntryMenuButton(b: ExplorerBody, e: BrowseEntry, tint: Color, size: 
     Box {
         Tooltip(stringResource(R.string.more)) {
             IconButton(onClick = { open = true }, modifier = Modifier.size(width = size, height = 36.dp)) {
-                Icon(XnotesIcons.more, stringResource(R.string.more_for, b.label(e)), tint = tint, modifier = Modifier.size(17.dp))
+                Icon(XnotesIcons.chevronDown, stringResource(R.string.more_for, b.label(e)), tint = tint, modifier = Modifier.size(17.dp))
             }
         }
         EntryMenuFor(b, e, open) { open = false }
+    }
+}
+
+@Composable
+private fun FavoriteCorner(b: ExplorerBody, e: BrowseEntry, folderFace: Boolean = false) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Anchor to the visible cover/face, rather than a fixed inset from its tile cell.
+        val inset = maxWidth * .10f
+        val centerY = if (folderFace) maxHeight * .14f + inset else inset
+        val hit = 40.dp
+        FavoriteStar(b, e, Modifier.offset(maxWidth-inset-hit/2, centerY-hit/2), (maxWidth * .10f).coerceIn(16.dp, 26.dp), hit)
+    }
+}
+
+@Composable
+private fun FavoriteStar(b: ExplorerBody, e: BrowseEntry, modifier: Modifier, glyph: Dp, hit: Dp) {
+    val selected = b.editor.isFavorite(e.documentUri)
+    val error = stringResource(R.string.favorite_error)
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val palette = LocalPalette.current
+    val accent = palette.accent.toComposeColor()
+    val pale = accent.copy(alpha=.10f).compositeOver(Color.White)
+    val description = stringResource(if (selected) R.string.favorite_remove_for else R.string.favorite_add_for, b.label(e))
+    Box(modifier = modifier.size(hit).semantics { contentDescription = description }.clickable(
+        interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !busy, onClick = {
+        busy = true
+        scope.launch {
+            try {
+                val ok = withContext(Dispatchers.IO) { b.editor.setFavorite(e.documentUri, !selected) }
+                if (!ok) b.editor.message = error
+            } finally { busy = false }
+        }
+    }), contentAlignment = Alignment.Center) {
+        Icon(XnotesIcons.starFilled, null, tint = if (selected) accent else pale, modifier = Modifier.size(glyph))
+        if (!selected) Icon(XnotesIcons.star, null, tint = accent.copy(alpha=.65f), modifier = Modifier.size(glyph))
     }
 }
 
@@ -478,7 +521,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
     val palette = LocalPalette.current
     val selecting = b.host.selecting()
     val active = b.host.isSelected(e) || b.host.isDropTarget(e)
-    val code = b.colorOf(e)?.let { codeTint(it, palette) }
+    val code = if (e.isSubject) subjectColor(e).toComposeColor() else b.colorOf(e)?.let { codeTint(it, palette) }
     val accent = palette.accent.toComposeColor()
     val shape = MaterialTheme.shapes.medium
     Column(
@@ -493,12 +536,37 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             ),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(if (b.view.thumb == ThumbShape.PAGE) 100f / 141f else 1f)
-                .clip(shape).background(palette.surface.toComposeColor())
-                .border(if (active) 2.dp else 1.dp, if (active) accent else (code ?: palette.border.toComposeColor()), shape),
-            contentAlignment = Alignment.Center,
+            Modifier.fillMaxWidth().aspectRatio(if (b.view.thumb == ThumbShape.PAGE) 100f / 141f else 1f),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Icon(XnotesIcons.folder, null, tint = code ?: palette.textDim.toComposeColor(), modifier = Modifier.size(44.dp))
+            val folderColors = listOf(Color(0xFFEBC755), Color(0xFF6ABDD2), Color(0xFFCC88BC), Color(0xFF86B99B))
+            val fill = code ?: folderColors[(e.name.hashCode() and Int.MAX_VALUE) % folderColors.size]
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp).aspectRatio(1.12f)) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                if (e.isSubject) {
+                    val corner = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                    listOf(Triple(0f, .27f, .12f), Triple(.31f, .27f, .04f), Triple(.62f, .38f, .12f)).forEach { (x, w, top) ->
+                        drawRoundRect(fill, androidx.compose.ui.geometry.Offset(size.width*x,size.height*top),
+                            androidx.compose.ui.geometry.Size(size.width*w,size.height*(1-top)),corner)
+                        drawRoundRect(Color.Black.copy(alpha=.10f), androidx.compose.ui.geometry.Offset(size.width*x,size.height*top),
+                            androidx.compose.ui.geometry.Size(size.width*.035f,size.height*(1-top)),corner)
+                        for (y in listOf(top+.10f,.88f)) drawLine(Color.White.copy(alpha=.65f),
+                            androidx.compose.ui.geometry.Offset(size.width*(x+.06f),size.height*y),
+                            androidx.compose.ui.geometry.Offset(size.width*(x+w-.06f),size.height*y),2.dp.toPx())
+                    }
+                    if (active) drawRoundRect(accent, size = size, cornerRadius = corner, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    return@Canvas
+                }
+                drawRoundRect(fill.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 0f),
+                    androidx.compose.ui.geometry.Size(size.width * 0.46f, size.height * 0.30f), androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()))
+                drawRoundRect(fill, androidx.compose.ui.geometry.Offset(0f, size.height * 0.14f),
+                    androidx.compose.ui.geometry.Size(size.width, size.height * 0.86f), androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()))
+                if (active) drawRoundRect(accent, androidx.compose.ui.geometry.Offset(0f, size.height * 0.14f),
+                    androidx.compose.ui.geometry.Size(size.width, size.height * 0.86f), androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            }
+            FavoriteCorner(b, e, folderFace = !e.isSubject)
+            }
             if (selecting) CheckRing(b.host.isSelected(e), Modifier.align(Alignment.TopStart).padding(8.dp))
         }
         Row(
@@ -509,10 +577,12 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (!selecting) EntryMenuButton(b, e, palette.textDim.toComposeColor(), 26.dp)
+                }
                 Text(b.metaText(e), color = palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
             }
-            if (!selecting) EntryMenuButton(b, e, palette.textDim.toComposeColor())
         }
     }
 }
@@ -553,7 +623,7 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
         val shape = MaterialTheme.shapes.small
         if (e.isDir || compact) {
             Box(Modifier.size(box).clip(shape).background(palette.surface.toComposeColor()), contentAlignment = Alignment.Center) {
-                Icon(kindIcon(kind), null, tint = code ?: dim, modifier = Modifier.size(if (compact) 17.dp else 22.dp))
+                Icon(if (e.isSubject) XnotesIcons.library else kindIcon(kind), null, tint = if (e.isSubject) subjectColor(e).toComposeColor() else code ?: dim, modifier = Modifier.size(if (compact) 17.dp else 22.dp))
             }
         } else {
             EntryThumb(b.editor, e, ThumbShape.TOP, Modifier.size(box).clip(shape).border(1.dp, palette.border.toComposeColor(), shape))
@@ -624,7 +694,8 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
                     ThumbImage(img, whole = true, Modifier.fillMaxSize())
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
-                    ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    ExportRing(e, Modifier.align(Alignment.TopStart).padding(6.dp))
+                    FavoriteCorner(b, e)
                 }
             }
         }
@@ -675,7 +746,8 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
                     TileBadge(kindIcon(kind), if (kind == EntryKind.PDF) "PDF" else stringResource(R.string.kind_canvas), Modifier.align(Alignment.BottomStart).padding(6.dp))
                 }
             }
-            ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            ExportRing(e, Modifier.align(Alignment.TopStart).padding(6.dp))
+            FavoriteCorner(b, e)
             if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

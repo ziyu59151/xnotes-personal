@@ -64,6 +64,14 @@ class DocumentCodecTest {
 
     private val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
 
+    @Test fun reviewedPageStatusPersistsWithoutChangingOtherPages() {
+        val first = Page(200.0,300.0).apply { reviewed = true }
+        val second = Page(200.0,300.0)
+        val restored = roundTrip(Document(pages = mutableListOf(first, second)))
+        assertTrue(restored.pages[0].reviewed)
+        assertFalse(restored.pages[1].reviewed)
+    }
+
     private fun imageFile(bytes: ByteArray = byteArrayOf(1, 2, 3, 4)): File =
         File.createTempFile("img", null).apply { writeBytes(bytes); deleteOnExit() }
 
@@ -254,6 +262,16 @@ class DocumentCodecTest {
 
         assertEquals(1, back.bookmarks.size)
         assertEquals("Intro", back.bookmarks[0].label)
+    }
+
+    @Test fun customOutlineKeepsItsRoleAcrossSave() {
+        val doc = Document.blank(count = 2)
+        doc.bookmarks.add(Bookmark(1, "Chapter", true))
+        doc.bookmarks.add(Bookmark(0, "Favorite"))
+        val back = roundTrip(doc)
+        assertTrue(back.bookmarks[0].outline)
+        assertFalse(back.bookmarks[1].outline)
+        assertEquals("Chapter", back.bookmarks[0].label)
     }
 
     @Test fun manifestIsStoredAndDeflatedCorrectly() {

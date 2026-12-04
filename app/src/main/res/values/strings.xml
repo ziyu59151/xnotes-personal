@@ -1267,4 +1267,26 @@
     <string name="personal_update_downloading">Downloading %1$d%%</string>
     <string name="personal_update_install">Install update</string>
     <string name="personal_update_failed">Update failed. Tap to retry; your notes are unchanged.</string>
+    <string name="quick_create_help">Single-tap New for options. Double-tap to create your preferred document in the current folder.</string>
+    <string name="subjects_and_folders">Subjects and folders</string>
+    <string name="file_access_title">External file access</string>
+    <string name="file_access_help">Your own notebooks remain available in every mode. Selected files uses the Android picker. All files requires system permission for shared storage; other apps’ private data remains inaccessible. Android 10 supports selected files only.</string>
+    <string name="file_access_none">No external access</string>
+    <string name="file_access_selected">Selected files</string>
+    <string name="file_access_all">All shared files</string>
+    <string name="file_access_blocked">External file access is off. Change it in Preferences to import or export.</string>
+    <string name="file_access_android10">Android 10 does not offer all-files access for this app. Use selected files.</string>
+    <string name="file_access_os_still_granted">Android still grants all-files access. Turn it off in system settings to withdraw the OS permission.</string>
+    <string name="file_access_system">Manage system file permission</string>
+    <string name="file_access_folder">Android app permission settings</string>
+    <string name="quick_create_kind">Double-tap New creates</string>
+    <string name="folder_path_hint">Tap a path above to return, or use the left arrow for the parent folder.</string>
+    <string name="folder_up">Back to parent folder</string>
+    <string name="file_access_save_first">Save the open documents and finish importing before changing file access.</string>
+    <string name="favorites">Favorites</string>
+    <string name="favorites_empty">Tap the star on a document or folder to collect it here.</string>
+    <string name="favorite_add_for">Favorite %1$s</string>
+    <string name="favorite_remove_for">Remove %1$s from favorites</string>
+    <string name="favorite_error">Could not save favorite. Please try again.</string>
+    <string name="personal_upstream_credit">Based on Xnotes by shardulvs. Thanks to the original author and all contributors.</string>
 </resources>

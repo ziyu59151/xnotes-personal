@@ -531,10 +531,13 @@ fun MarkupToolPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
         val shaded = mode == MarkupMode.HIGHLIGHT
         MenuCard(buildList<MenuGroup> {
             add {
-                Box(Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = if (shaded) 0.dp else 10.dp)) {
-                    IconSegmented(modes.map { markupIcon(it) }, modes.map { stringResource(it.labelRes) }, modes.indexOf(mode), height = 38.dp) {
-                        mode = modes[it]
-                        emit()
+                modes.forEach { choice ->
+                    Row(Modifier.fillMaxWidth().height(48.dp).clickable {
+                        mode = choice; emit()
+                    }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(markupIcon(choice), null, modifier = Modifier.size(22.dp))
+                        Text(stringResource(choice.labelRes), modifier = Modifier.weight(1f).padding(start = 12.dp))
+                        if (mode == choice) Icon(XnotesIcons.check, null, modifier = Modifier.size(20.dp))
                     }
                 }
                 if (shaded) {

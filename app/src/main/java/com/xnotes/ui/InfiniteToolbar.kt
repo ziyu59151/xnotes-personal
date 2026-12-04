@@ -60,12 +60,12 @@ fun InfiniteToolbar(
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
     val toolIcons: Map<Tool, ImageVector> = mapOf(
-        Tool.PEN to ImageVector.vectorResource(R.drawable.ic_stroke_regular),
+        Tool.PEN to XnotesIcons.penNib,
         Tool.DASHED to ImageVector.vectorResource(R.drawable.ic_stroke_dashed),
         Tool.CALLIGRAPHY to ImageVector.vectorResource(R.drawable.ic_stroke_calligraphy),
         Tool.SPEED to ImageVector.vectorResource(R.drawable.ic_stroke_speed),
         Tool.TAPER to ImageVector.vectorResource(R.drawable.ic_stroke_taper),
-        Tool.HIGHLIGHTER to ImageVector.vectorResource(R.drawable.ic_stroke_highlighter),
+        Tool.HIGHLIGHTER to XnotesIcons.markerPen,
         Tool.PAN to XnotesIcons.pan,
         Tool.ERASER to XnotesIcons.eraser,
         Tool.SHAPE to XnotesIcons.shape,

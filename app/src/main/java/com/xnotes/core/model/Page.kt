@@ -31,6 +31,8 @@ class Page(
     /** Whether this is the note's cover. Only the first page can be one, and a copied page never is. */
     var cover: Boolean = false
 
+    var reviewed: Boolean = false
+
     /** The [PdfKey] its PDF background is read by, or null without one. */
     val pdfKey: Int? get() = pdfPage?.let { PdfKey.of(it, pdfTurn) }
 

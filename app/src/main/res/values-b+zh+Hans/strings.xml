@@ -961,4 +961,26 @@
     <string name="personal_update_downloading">正在下载 %1$d%%</string>
     <string name="personal_update_install">安装更新</string>
     <string name="personal_update_failed">更新失败，请点击重试，笔记不受影响。</string>
+    <string name="quick_create_help">单击文档区第一张“新建”卡片打开菜单；双击按下方所选类型，在当前文件夹中直接创建草稿。</string>
+    <string name="subjects_and_folders">主题与文件夹</string>
+    <string name="file_access_title">外部文件访问权限</string>
+    <string name="file_access_help">各档均可读写应用自己的笔记。通过系统选择器授权文件或目录；全部允许需另行授予共享存储权限，仍不能读取其他应用的私有数据。Android 10 仅支持选择授权。</string>
+    <string name="file_access_none">完全不准访问</string>
+    <string name="file_access_selected">访问允许的文件</string>
+    <string name="file_access_all">全部允许</string>
+    <string name="file_access_blocked">已关闭外部文件访问，请到偏好设置调整后再导入或导出。</string>
+    <string name="file_access_android10">Android 10 无法为本应用授予全部文件访问，请使用选择授权。</string>
+    <string name="file_access_os_still_granted">Android 仍授予了全部文件访问，请在系统设置中关闭以收回系统权限。</string>
+    <string name="file_access_system">管理系统文件权限</string>
+    <string name="file_access_folder">查看 Android 应用权限</string>
+    <string name="quick_create_kind">双击“新建”快速创建</string>
+    <string name="folder_path_hint">点击上方带下划线的路径可返回，左箭头返回上一级。</string>
+    <string name="folder_up">返回上一级文件夹</string>
+    <string name="file_access_save_first">请先完成文档保存或导入，再调整文件访问权限。</string>
+    <string name="favorites">收藏</string>
+    <string name="favorites_empty">点击文档或文件夹右上角的星标，即可在这里查看收藏。</string>
+    <string name="favorite_add_for">收藏“%1$s”</string>
+    <string name="favorite_remove_for">取消收藏“%1$s”</string>
+    <string name="favorite_error">收藏保存失败，请重试。</string>
+    <string name="personal_upstream_credit">本定制版基于 Xnotes，感谢原作者 shardulvs 及所有贡献者。</string>
 </resources>

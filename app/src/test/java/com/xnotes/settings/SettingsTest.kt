@@ -452,9 +452,9 @@ class SettingsTest {
         assertEquals(custom, back.toolbarLayout)
     }
 
-    @Test fun tapGesturesDefaultToNone() {
+    @Test fun twoFingerUndoDefaultsOnAndRetiredThreeFingerDefaultsOff() {
         val p = Preferences.fromJson(JSONObject())
-        assertEquals("none", p.twoFingerTap)
+        assertEquals("undo", p.twoFingerTap)
         assertEquals("none", p.threeFingerTap)
     }
 
@@ -466,9 +466,9 @@ class SettingsTest {
         assertEquals("toggle_eraser", back.threeFingerTap)
     }
 
-    @Test fun tapGestureMalformedFallsBackToNone() {
+    @Test fun tapGestureMalformedFallsBackToDefault() {
         val o = JSONObject().put("two_finger_tap", "explode")
-        assertEquals("none", Preferences.fromJson(o).twoFingerTap)
+        assertEquals("undo", Preferences.fromJson(o).twoFingerTap)
     }
 
     @Test fun fourFingerTapShowsTheDebugMenuByDefault() {
@@ -484,9 +484,9 @@ class SettingsTest {
         assertEquals("hide_tabs", back.fourFingerTap)
     }
 
-    @Test fun openInTabsIsOffUntilTurnedOn() {
-        assertFalse(Preferences.fromJson(JSONObject()).openInTabs)
-        assertFalse(Preferences().toJson().has("open_in_tabs"))
+    @Test fun openInTabsDefaultsOnAndCanBeDisabled() {
+        assertTrue(Preferences.fromJson(JSONObject()).openInTabs)
+        assertFalse(Preferences.fromJson(Preferences(openInTabs = false).toJson()).openInTabs)
         assertTrue(Preferences.fromJson(Preferences(openInTabs = true).toJson()).openInTabs)
     }
 

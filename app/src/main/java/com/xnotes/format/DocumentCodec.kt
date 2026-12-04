@@ -314,6 +314,7 @@ class DocumentCodec(
             j.beginObject()
             j.name("page").value(b.page)
             j.name("label").value(b.label)
+            if (b.outline) j.name("outline").value(true)
             j.endObject()
         }
         j.endArray()
@@ -343,6 +344,7 @@ class DocumentCodec(
         page.pdfPage?.let { j.value(it) } ?: j.nullValue()
         if (page.pdfPage != null && page.pdfTurn != 0) j.name("pdf_turn").value(page.pdfTurn)
         if (page.cover) j.name("cover").value(true)
+        if (page.reviewed) j.name("reviewed").value(true)
         j.name("items").beginArray()
         // Ids only for what a connector on this page glues to; a page without connectors writes none.
         val ids = GlueIds.of(page.items)
@@ -1072,16 +1074,18 @@ class DocumentCodec(
             }
             var page = 0
             var label = ""
+            var outline = false
             p.beginObject()
             while (p.hasNext()) {
                 when (p.nextName()) {
                     "page" -> page = intOr(p, 0)
                     "label" -> label = stringOr(p, "")
+                    "outline" -> outline = boolOr(p, false)
                     else -> p.skipValue()
                 }
             }
             p.endObject()
-            out.add(Bookmark(page, label))
+            out.add(Bookmark(page, label, outline))
         }
         p.endArray()
     }
@@ -1100,6 +1104,7 @@ class DocumentCodec(
             var pdfPage: Int? = null
             var pdfTurn = 0
             var cover = false
+            var reviewed = false
             var style = PageStyle()
             var margins = PageMargins()
             var rooms = emptyList<Room>()
@@ -1114,6 +1119,7 @@ class DocumentCodec(
                     "pdf_page" -> pdfPage = intOrNull(p)
                     "pdf_turn" -> pdfTurn = intOrNull(p) ?: 0
                     "cover" -> cover = boolOr(p, false)
+                    "reviewed" -> reviewed = boolOr(p, false)
                     "style" -> style = parseStyle(p)
                     "margins" -> margins = parseMargins(p)
                     "rooms" -> rooms = parseRooms(p)
@@ -1136,6 +1142,7 @@ class DocumentCodec(
             )
             // Only the first page can be the cover; a flag anywhere else is dropped.
             page.cover = cover && m.pages.isEmpty()
+            page.reviewed = reviewed
             m.pages.add(page)
             m.pageGlue.add(glue)
             if (pending.isNotEmpty()) m.pageImages.add(Triple(page, pending, glue))

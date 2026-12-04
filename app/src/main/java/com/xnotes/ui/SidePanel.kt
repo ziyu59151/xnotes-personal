@@ -137,6 +137,9 @@ fun SidePanel(
     val palette = LocalPalette.current
     val tab = editor.sidePanelTab.let { if (it == SidePanelTab.ANNOTATIONS && !editor.hasPdf) SidePanelTab.PAGES else it }
     var pickingCover by remember { mutableStateOf(false) }
+    var selectingPages by remember(editor) { mutableStateOf(false) }
+    LaunchedEffect(editor.inPageSelectionMode) { if (editor.inPageSelectionMode) selectingPages = true }
+    if (selectingPages) PageSelectionDialog(editor, { selectingPages = false; editor.clearPageSelection() }, onSharePages)
     if (pickingCover) {
         NewNoteScreen(
             editor = editor,
@@ -178,9 +181,7 @@ fun SidePanel(
                 SidePanelTab.ANNOTATIONS -> AnnotationsTab(editor)
                 SidePanelTab.SEARCH -> SearchTab(editor)
             }
-            if (tab == SidePanelTab.PAGES && editor.inPageSelectionMode) {
-                PageSelectionBar(editor, onSharePages, onSavePagesAsPdf, onSavePagesAsImages, Modifier.align(Alignment.BottomCenter))
-            }
+
         }
     }
 }
@@ -601,6 +602,7 @@ private fun PageThumb(
         ) {
             bitmap?.let { Image(it, contentDescription = stringResource(R.string.page_n, index + 1), modifier = Modifier.fillMaxSize()) }
 
+            if (page.reviewed) Icon(XnotesIcons.check, "已查看", tint = palette.accent.toComposeColor(), modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(18.dp))
             if (selected) {
                 Box(Modifier.matchParentSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                 SelectMark(checked = true, Modifier.align(Alignment.TopStart))
@@ -707,6 +709,8 @@ private fun PageContextMenu(
                 }
             }
             else -> {
+                MenuItem("多选", XnotesIcons.selectAll) { editor.clearPageSelection(); editor.togglePageSelection(index); onDismiss() }
+                MenuDivider()
                 // The cover is only ever the first page, so only it offers these.
                 if (isCover) {
                     MenuItem(stringResource(R.string.change_cover), XnotesIcons.palette, onClick = { onDismiss(); onPickCover() })
@@ -739,7 +743,7 @@ private fun PageContextMenu(
 
 /** Extract or Move to new note: the name the new note gets, the note's own with which pages suggested, then the pages go into it. */
 @Composable
-private fun ExtractDialog(editor: Editor, indices: List<Int>, move: Boolean, onDismiss: () -> Unit) {
+internal fun ExtractDialog(editor: Editor, indices: List<Int>, move: Boolean, onDismiss: () -> Unit) {
     val suggested = remember(indices) { editor.extractName(indices) }
     var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(suggested, androidx.compose.ui.text.TextRange(0, suggested.length))) }
     val extract = { if (name.text.isNotBlank()) { onDismiss(); editor.extractPages(indices, name.text.trim(), move) } }
@@ -763,124 +767,9 @@ private fun PageFormatRows(share: Boolean, onBack: () -> Unit, onPick: (image: B
     MenuItem("PDF", XnotesIcons.pdfFile, onClick = { onPick(false) })
 }
 
-/**
- * The bar floating over the panel's foot while pages are multi-selected: Select all, Copy and
- * Delete, and a three-dot menu with the rest. A tap anywhere but the pages and this bar lets the
- * selection go.
- */
-@Composable
-private fun PageSelectionBar(
-    editor: Editor,
-    onSharePages: (List<Int>, Boolean) -> Unit,
-    onSavePagesAsPdf: (List<Int>) -> Unit,
-    onSavePagesAsImages: (List<Int>) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalPalette.current
-    val shape = MaterialTheme.shapes.large
-    // The bar sits at the panel's foot, so its tips open upward.
-    CompositionLocalProvider(LocalTipSide provides TipSide.ABOVE) {
-        Row(
-            modifier
-                .padding(8.dp)
-                .fillMaxWidth()
-                .height(52.dp)
-                .shadow(6.dp, shape)
-                .clip(shape)
-                .background(palette.surface.toComposeColor())
-                // Holds taps between the buttons, which would otherwise reach the pages under the bar and end the selection.
-                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Tooltip(stringResource(R.string.clear_selection)) {
-                IconButton(onClick = { editor.clearPageSelection() }, modifier = Modifier.size(40.dp)) {
-                    Icon(XnotesIcons.close, stringResource(R.string.clear_selection), tint = palette.text.toComposeColor(), modifier = Modifier.size(18.dp))
-                }
-            }
-            Text("${editor.pageSelectionCount}", color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium, style = tabular())
-            Spacer(Modifier.weight(1f))
-            BarAction(XnotesIcons.selectAll, stringResource(R.string.select_all)) { editor.selectAllPages() }
-            BarAction(XnotesIcons.copy, stringResource(R.string.copy)) { editor.copyPages(editor.selectedPageIndices()) }
-            BarAction(XnotesIcons.trash, stringResource(R.string.delete), tint = palette.danger) { editor.deletePages(editor.selectedPageIndices()) }
-            PageSelectionMore(editor, onSharePages, onSavePagesAsPdf, onSavePagesAsImages)
-        }
-    }
-}
-
-/** The current text style with figures of one width, so counts and page numbers line up. */
+/** The current text style with tabular figures for page labels. */
 @Composable
 private fun tabular(): TextStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-
-/** The selection bar's three-dot menu: everything else that can be done to the selected pages. */
-@Composable
-private fun PageSelectionMore(
-    editor: Editor,
-    onSharePages: (List<Int>, Boolean) -> Unit,
-    onSavePagesAsPdf: (List<Int>) -> Unit,
-    onSavePagesAsImages: (List<Int>) -> Unit,
-) {
-    val palette = LocalPalette.current
-    var open by remember { mutableStateOf(false) }
-    var sub by remember { mutableStateOf(MENU_MAIN) }
-    var sizing by remember { mutableStateOf<com.xnotes.core.model.PageSizeChoice?>(null) }
-    var extracting by remember { mutableStateOf<Pair<List<Int>, Boolean>?>(null) }
-    LaunchedEffect(open) { if (!open) sub = MENU_MAIN }
-    extracting?.let { (picked, move) -> ExtractDialog(editor, picked, move) { extracting = null } }
-    fun close() { open = false }
-    sizing?.let { initial ->
-        PageSizeDialog(initial, onApply = { sizing = null; editor.resizePages(editor.selectedPageIndices(), it) }) { sizing = null }
-    }
-    Box {
-        BarAction(XnotesIcons.more, stringResource(R.string.more)) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { close() }) {
-            when (sub) {
-                MENU_ROTATE -> RotateRows({ sub = MENU_MAIN }) { turns -> close(); editor.rotatePages(editor.selectedPageIndices(), turns) }
-                MENU_SHARE, MENU_SAVE -> PageFormatRows(sub == MENU_SHARE, { sub = MENU_MAIN }) { image ->
-                    val picked = editor.selectedPageIndices()
-                    val saving = sub == MENU_SAVE
-                    close()
-                    when {
-                        saving && image -> onSavePagesAsImages(picked)
-                        saving -> onSavePagesAsPdf(picked)
-                        else -> onSharePages(picked, !image)
-                    }
-                }
-                else -> {
-                    MenuItem(stringResource(R.string.cut), XnotesIcons.cut, onClick = { close(); editor.cutPages(editor.selectedPageIndices()) })
-                    MenuItem(stringResource(R.string.duplicate), XnotesIcons.duplicate, onClick = { close(); editor.duplicatePages(editor.selectedPageIndices()) })
-                    MenuItem(stringResource(R.string.rotate_ellipsis), XnotesIcons.rotateRight, more = true, onClick = { sub = MENU_ROTATE })
-                    val plain = editor.selectedPagesInOrder().firstOrNull { it.pdfPage == null }
-                    MenuItem(stringResource(R.string.page_size_ellipsis), XnotesIcons.pageSize, enabled = plain != null, onClick = {
-                        close()
-                        sizing = plain?.let { editor.pageSizeChoice(editor.pageIndexOf(it)) }
-                    })
-                    MenuItem(stringResource(R.string.erase), XnotesIcons.eraser, danger = true, onClick = { close(); editor.erasePages(editor.selectedPageIndices()) })
-                    MenuItem(stringResource(R.string.extract_to_new_note), XnotesIcons.extract, onClick = {
-                        close()
-                        extracting = editor.selectedPageIndices() to false
-                    })
-                    MenuItem(stringResource(R.string.move_to_new_note), XnotesIcons.moveToFolder, onClick = {
-                        close()
-                        extracting = editor.selectedPageIndices() to true
-                    })
-                    MenuItem(stringResource(R.string.save_as_ellipsis), XnotesIcons.download, more = true, onClick = { sub = MENU_SAVE })
-                    MenuItem(stringResource(R.string.share_ellipsis), XnotesIcons.share, more = true, onClick = { sub = MENU_SHARE })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarAction(icon: ImageVector, desc: String, tint: Rgba = LocalPalette.current.textDim, onClick: () -> Unit) {
-    Tooltip(desc) {
-        IconButton(onClick = onClick, modifier = Modifier.size(34.dp, 40.dp)) {
-            Icon(icon, desc, tint = tint.toComposeColor(), modifier = Modifier.size(19.dp))
-        }
-    }
-}
 
 private class ScrollbarMetrics(
     val viewport: Float,
@@ -978,12 +867,34 @@ private fun VerticalScrollbar(listState: LazyListState, modifier: Modifier = Mod
 
 @Composable
 private fun ContentsTab(editor: Editor) {
+    editor.bookmarkVersion
+    var renaming by remember { mutableStateOf<com.xnotes.core.model.Bookmark?>(null) }
+    renaming?.let { mark ->
+        var label by remember(mark) { mutableStateOf(mark.label) }
+        SheetDialog(title = "编辑大纲", onDismiss = { renaming = null }, foot = { ConfirmButtons("保存", { renaming = null }) { editor.renameBookmark(mark, label); renaming = null } }) {
+            DialogField(label, { label = it })
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        val custom = editor.customOutline
+        if (custom.isNotEmpty()) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                itemsIndexed(custom) { _, mark -> BookmarkRow(editor, mark, mark.page == editor.pageIndex) { renaming = mark } }
+            }
+            MenuDivider()
+        }
+        Box(Modifier.weight(1f)) { PdfContentsTab(editor) }
+    }
+}
+
+@Composable
+private fun PdfContentsTab(editor: Editor) {
     val palette = LocalPalette.current
     // tocVersion bumps when the off-thread outline parse lands (and to empty on document swap).
     val version = editor.tocVersion
     val entries = remember(version) { editor.tableOfContents }
     if (entries.isEmpty()) {
-        EmptyHint(stringResource(R.string.no_contents))
+        if (editor.customOutline.isEmpty()) EmptyHint(stringResource(R.string.no_contents))
         return
     }
     val targets = remember(version, editor.contentVersion) { editor.tocTargets() }

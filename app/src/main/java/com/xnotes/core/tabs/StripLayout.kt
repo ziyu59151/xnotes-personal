@@ -27,6 +27,20 @@ class StripLayout(
         val trackW: Float,
     )
 
+    /** Fill the strip evenly; many tabs retain a readable minimum and scroll as one track. */
+    fun equalWidths(units: List<List<Long>>, width: Float, split: Pair<Long,Long>? = null, ratio: Float = .5f): Map<Long, Float> {
+        val ids = units.flatten()
+        if (ids.isEmpty()) return emptyMap()
+        val overhead = start * 2 + gap * (units.size - 1) + units.count { it.size == 2 } * 3 * pairPad
+        val each = ((width - overhead) / ids.size).coerceAtLeast(minW)
+        val result = ids.associateWith { each }.toMutableMap()
+        if (split != null && units.any { it == listOf(split.first,split.second) }) {
+            result[split.first] = each * 2 * ratio.coerceIn(.18f,.82f)
+            result[split.second] = each * 2 * (1-ratio.coerceIn(.18f,.82f))
+        }
+        return result
+    }
+
     /** The widths each tab gets from its [natural] one, sharing [width] among [units]. */
     fun widths(units: List<List<Long>>, natural: (Long) -> Float, shown: Collection<Long>, width: Float): Map<Long, Float> {
         val ids = units.flatten()

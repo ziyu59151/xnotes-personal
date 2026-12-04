@@ -15,3 +15,5 @@ The reusable development skill is recorded in `docs/personal/development-skill.m
   instruction or rewrite remote history without a specific migration plan.
 - Publishing needs user authorization in the current task. The skill and these notes provide
   operational guidance, not standing permission to publish future releases.
+
+Current preview workflow: make changes locally and install on the tablet for user review. Do not push or publish until the user explicitly asks. Home is the document root; subjects are top-level only, ordinary folders may be top-level or freely nested.

@@ -1136,7 +1136,10 @@ class InteractionController(
         // far as one undo step, then start the zoom. A stylus-eraser erase keeps ignoring incidental
         // finger/palm contact, so a resting hand never starts a zoom mid-erase.
         if (mode == PointerMode.ERASE) {
-            if (erasingWithFinger && e.pointerCount >= 2) { endErase(); beginPinch(e) }
+            if (erasingWithFinger && e.pointerCount >= 2) {
+                endErase(cancel = e.eventTime - e.downTime <= 120)
+                beginPinch(e)
+            }
             return
         }
         if (e.pointerCount >= 2) beginPinch(e)
@@ -1346,7 +1349,7 @@ class InteractionController(
 
     /** A ribbon on each bookmarked page in view. */
     private fun drawBookmarkRibbons(r: Renderer) {
-        val marks = state.document.bookmarks
+        val marks = state.document.bookmarks.filter { !it.outline }
         if (marks.isEmpty()) return
         val dp = state.devicePxPerDp
         for (i in state.drawablePageRange()) {
@@ -1879,6 +1882,7 @@ class InteractionController(
         var dirty = unfillOnPage(page, cx, cy, radius)
         val toRemove = page.items.filter { EraseRule.takes(it, cx, cy, radius) }
         if (toRemove.isEmpty()) return dirty
+        if (!eraseSnapshots.containsKey(page)) eraseSnapshots[page] = page.items.toList()
         for (item in toRemove) {
             page.items.remove(item)
             eraseRemovals.add(page to item)
@@ -1944,11 +1948,12 @@ class InteractionController(
         return dirty
     }
 
-    private fun endErase() {
+    private fun endErase(cancel: Boolean = false) {
         val cmds = ArrayList<Command>()
         // A fill came off before any cut or removal of its shape, so it goes back after them.
         if (eraseUnfilled.isNotEmpty()) cmds += RefillShapes(eraseUnfilled.toList())
-        if (areaErase()) {
+        if (eraseSnapshots.isNotEmpty()) {
+            // Whole-stroke erasing also keeps z-order when a shortcut takes the taps back.
             // One drag may split/trim many strokes across pages; commit each touched page's
             // net before/after as one undo step.
             eraseSnapshots.mapNotNullTo(cmds) { (page, before) ->
@@ -1960,9 +1965,13 @@ class InteractionController(
         }
         cmds += eraseMarkups
         if (cmds.isNotEmpty()) {
-            history.push(cmds.singleOrNull() ?: CompositeCommand(cmds))
-            state.document.dirty = true
-            onContentChanged()
+            val command = cmds.singleOrNull() ?: CompositeCommand(cmds)
+            if (cancel) command.undo() else {
+                history.push(command)
+                state.document.dirty = true
+                onContentChanged()
+            }
+            for (page in (eraseSnapshots.keys + eraseRemovals.map { it.first }).distinct()) state.invalidatePage(page)
         }
         eraseRemovals.clear()
         eraseSnapshots.clear()

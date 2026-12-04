@@ -100,7 +100,7 @@ internal fun timelineCard(size: TileSize): Dp = when (size) { TileSize.S -> 110.
  * then file cards under their group headings.
  */
 @Composable
-internal fun GridBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun GridBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier, newDocument: (@Composable () -> Unit)? = null) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = state,
@@ -110,13 +110,13 @@ internal fun GridBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips
         contentPadding = PaddingValues(top = EXPLORER_HEADER, bottom = 88.dp),
     ) {
         item(key = "chips", span = { GridItemSpan(maxLineSpan) }, contentType = "chips") { chips(48.dp) }
+        if (newDocument != null) item(key = "new-document", contentType = "new-document") { newDocument() }
         top?.invoke(this)
         if (b.pinned.isNotEmpty()) {
             item(key = "pinned", span = { GridItemSpan(maxLineSpan) }, contentType = "pinned") { PinnedShelf(b, whole = b.view.thumb == ThumbShape.PAGE) }
         }
         if (b.folders.isNotEmpty()) {
-            items(b.folders, key = { it.documentUri }, contentType = { "folder" }) { FolderChipTile(b, it) }
-            item(span = { GridItemSpan(maxLineSpan) }, contentType = "gap") { Spacer(Modifier.height(4.dp)) }
+            items(b.folders, key = { it.documentUri }, contentType = { "folder" }) { FolderCardTile(b, it) }
         }
         b.groups.forEach { g ->
             if (g.label.isNotEmpty()) {
@@ -209,7 +209,7 @@ private fun ColumnHead(
 /** Gallery: whole first pages standing on shelves, a shelf per group, the chip row and folders as a row of chips on top. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GalleryBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun GalleryBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier, newDocument: (@Composable () -> Unit)? = null) {
     BoxWithConstraints(modifier) {
         val column = (maxWidth - GALLERY_GAP * (columns - 1)) / columns
         // Upright pages fill their column, though never much taller than the size's own shelf.
@@ -224,17 +224,12 @@ internal fun GalleryBody(b: ExplorerBody, state: LazyGridState, columns: Int, ch
         ) {
             // Shorter than elsewhere since the shelves' wider row spacing already follows it.
             item(key = "chips", span = { GridItemSpan(maxLineSpan) }, contentType = "chips") { chips(40.dp) }
+            if (newDocument != null) item(key = "new-document", contentType = "new-document") { newDocument() }
             top?.invoke(this)
             if (b.pinned.isNotEmpty()) {
                 item(key = "pinned", span = { GridItemSpan(maxLineSpan) }, contentType = "pinned") { PinnedShelf(b, whole = true) }
             }
-            if (b.folders.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "folders") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        b.folders.forEach { GalleryFolderChip(b, it) }
-                    }
-                }
-            }
+            items(b.folders, key = { it.documentUri }, contentType = { "folder" }) { FolderCardTile(b, it) }
             b.groups.forEach { g ->
                 if (g.label.isNotEmpty()) {
                     item(key = "group:${g.key}", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {

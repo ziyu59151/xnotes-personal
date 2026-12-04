@@ -28,11 +28,14 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 asset="xnotes-personal-$code.apk"
 cp "$apk" "$out/$asset"
+cp "$apk" "$out/xnotes-personal.apk"
 cp "$notes" "$out/notes.md"
 printf '\nSource commit: `%s`\nPackage: `com.xnotes.debug` · versionCode: `%s`\n' "$(git rev-parse HEAD)" "$code" >> "$out/notes.md"
-gh release create "$tag" "$out/$asset" --repo "$repo" --draft --title "Xnotes Personal $code" --notes-file "$out/notes.md"
+gh release create "$tag" "$out/$asset" "$out/xnotes-personal.apk" --repo "$repo" --draft --title "Xnotes Personal $code" --notes-file "$out/notes.md"
 local_digest=$(shasum -a 256 "$out/$asset" | awk '{print $1}')
 release_id=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name == \"$tag\") | .id")
 remote_digest=$(gh api "repos/$repo/releases/$release_id" --jq ".assets[] | select(.name == \"$asset\") | .digest")
 [ "$remote_digest" = "sha256:$local_digest" ] || { echo 'Uploaded digest mismatch or unavailable. Draft retained.' >&2; exit 1; }
+alias_digest=$(gh api "repos/$repo/releases/$release_id" --jq '.assets[] | select(.name == "xnotes-personal.apk") | .digest')
+[ "$alias_digest" = "sha256:$local_digest" ] || { echo 'Direct-download alias digest mismatch. Draft retained.' >&2; exit 1; }
 gh api --method PATCH "repos/$repo/releases/$release_id" -F draft=false -f make_latest=true --jq .html_url

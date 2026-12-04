@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- The infinite canvas renders on GLES 3.0. Not required: the paged notebook does not use
@@ -41,6 +48,8 @@
         android:largeHeap="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Xnotes">
+        <activity android:name=".ExportSaveActivity" android:exported="false"
+            android:label="保存到本机文件" android:icon="@drawable/ic_save_export" />
         <activity
             android:name=".EditorActivity"
             android:exported="true"

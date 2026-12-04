@@ -67,7 +67,6 @@ class CanvasView @JvmOverloads constructor(
     var onTwoFingerTap: (() -> Unit)? = null
 
     /** Clean three-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
-    var onThreeFingerTap: (() -> Unit)? = null
 
     /** Clean four-finger tap, for the configurable gesture. */
     var onFourFingerTap: (() -> Unit)? = null
@@ -159,18 +158,22 @@ class CanvasView @JvmOverloads constructor(
     private var fourMoved = false
 
     // --- two/three-finger-tap recognition (configurable gesture actions) ---
-    private val fingerTaps = MultiFingerTap()
+    private val fingerTaps = MultiFingerTap(resources.displayMetrics.density)
 
     init {
         isFocusableInTouchMode = true
         setWillNotDraw(false)
     }
 
+    var lastPenInputTime: Long = -1L
+        private set
+
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (trackScrollbar(event)) return true
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
+        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) lastPenInputTime = event.eventTime
         return input?.invoke(event) ?: super.onTouchEvent(event)
     }
 
@@ -349,11 +352,10 @@ class CanvasView @JvmOverloads constructor(
         cancel.recycle()
     }
 
-    /** Fire the configured two/three-finger tap, cancelling the pinch it began; true when consumed. */
+    /** Fire the configured two-finger tap, cancelling the pinch it began; true when consumed. */
     private fun trackMultiFingerTap(e: MotionEvent): Boolean {
         val cb = when (fingerTaps.tapEndedBy(e)) {
             2 -> onTwoFingerTap
-            3 -> onThreeFingerTap
             else -> null
         } ?: return false
         cancelInteraction(e)

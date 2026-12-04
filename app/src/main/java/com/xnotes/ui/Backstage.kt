@@ -286,8 +286,9 @@ private fun BackstageContent(
     var explorerFolder by remember { mutableStateOf<String?>(null) }
     var explorerColor by remember { mutableStateOf<Rgba?>(null) }
     var explorerRecent by remember { mutableStateOf(false) }
+    var explorerFavorites by remember { mutableStateOf(false) }
     val link = remember(explorerNav) {
-        ExplorerLink(explorerNav, { explorerNav = null }) { folder, color, recent -> explorerFolder = folder; explorerColor = color; explorerRecent = recent }
+        ExplorerLink(explorerNav, { explorerNav = null }) { folder, color, recent, favorites -> explorerFolder = folder; explorerColor = color; explorerRecent = recent; explorerFavorites = favorites }
     }
     // A tab's Show in folder lands on the folder its file is in.
     LaunchedEffect(editor.tabs.revealFolder) {
@@ -303,11 +304,13 @@ private fun BackstageContent(
     var namingNewSubject by remember { mutableStateOf(false) }
     var namingFolderIn by remember { mutableStateOf<String?>(null) }
     var renamingTreeFolder by remember { mutableStateOf<BrowseEntry?>(null) }
+    var coloringSubject by remember { mutableStateOf<BrowseEntry?>(null) }
     // Colour names live in the notes folder, so pick up another device's edits whenever Home comes back.
     LaunchedEffect(editor.browseRoot, editor.tabs.homeEpoch) {
         withContext(Dispatchers.IO) {
             editor.loadColorNames()
             editor.loadNotePins()
+            editor.loadFavorites()
         }
     }
     // The subjects list: the root's folders, and each one's own. Read off the disk tree rather than
@@ -315,19 +318,27 @@ private fun BackstageContent(
     var subjects by remember { mutableStateOf<List<SidebarSubject>>(emptyList()) }
     // explorerFolder is a key so a folder made or renamed in the explorer is picked up on the next
     // move, and coming back to the root reloads the tree it was made in.
-    LaunchedEffect(editor.browseRoot, editor.tabs.homeEpoch, explorerFolder, subjectEpoch) {
+    LaunchedEffect(editor.browseRoot, editor.tabs.homeEpoch, explorerFolder, subjectEpoch, editor.treeVersion) {
         val root = editor.browseRoot
         subjects = if (root == null) {
             emptyList()
         } else withContext(Dispatchers.IO) {
             runCatching {
-                editor.browseChildren(root, editor.browseRootDocId(root)).filter { it.isDir }.map { subject ->
-                    val kids = editor.browseChildren(root, editor.browseDocId(subject.documentUri))
-                    val folders = kids.filter { it.isDir }
-                    val counts = folders.associate { folder ->
-                        folder.documentUri to editor.browseChildren(root, editor.browseDocId(folder.documentUri)).count { !it.isDir }
+                editor.initializeFolderKinds(root)
+                val visited = HashSet<String>()
+                fun descendants(parent: BrowseEntry, depth: Int): List<SidebarTreeFolder> {
+                    val id = editor.browseDocId(parent.documentUri)
+                    if (!visited.add(id)) return emptyList()
+                    val children = editor.browseChildren(root, id)
+                    return children.filter { it.isDir }.flatMap { folder ->
+                        val ownCount = editor.browseChildren(root, editor.browseDocId(folder.documentUri)).count { !it.isDir }
+                        listOf(SidebarTreeFolder(folder, depth, ownCount)) + descendants(folder, depth + 1)
                     }
-                    SidebarSubject(subject, folders, counts, kids.count { !it.isDir })
+                }
+                editor.browseChildren(root, editor.browseRootDocId(root)).filter { it.isDir }.map { folder ->
+                    val id = editor.browseDocId(folder.documentUri)
+                    SidebarSubject(folder, descendants(folder, 1),
+                        editor.browseChildren(root, id).count { !it.isDir }, editor.isSubjectFolder(root, id))
                 }
             }.getOrDefault(emptyList())
         }
@@ -335,6 +346,7 @@ private fun BackstageContent(
     val colors = editor.colorNames.entries.sortedBy { it.value.lowercase() }.map { it.key to it.value }
     val activeColor = if (view == BackstageView.HOME) explorerColor else null
     val recentActive = view == BackstageView.HOME && explorerRecent
+    val favoritesActive = view == BackstageView.HOME && explorerFavorites
     val pins = if (prefs.sidebarPinned) editor.sidebarPins else emptyList()
     val activePin = if (view != BackstageView.HOME || explorerFolder == null || activeColor != null || recentActive) -1
     else pins.indexOfFirst { runCatching { editor.browseDocId(it.uri) }.getOrNull() == explorerFolder }
@@ -344,11 +356,13 @@ private fun BackstageContent(
     LaunchedEffect(editor.browseRoot) { editor.browseRoot?.let { r -> withContext(Dispatchers.IO) { editor.purgeExpiredTrash(r, prefs.trashDays) } } }
     // Kept while its inputs hold, so folding the sidebar never recomposes the rail or the sidebar.
     val showRecent = prefs.sidebarRecent && editor.browseRoot != null
-    val nav = remember(view, shownColors, activeColor, pins, subjects, explorerFolder, activePin, trashCount, showRecent, recentActive) {
+    val nav = remember(view, shownColors, activeColor, pins, subjects, explorerFolder, activePin, trashCount, showRecent, recentActive, favoritesActive) {
         SidebarNav(
             view = view,
-            homeSelected = view == BackstageView.HOME && activePin < 0 && activeColor == null && !recentActive,
+            homeSelected = view == BackstageView.HOME && activePin < 0 && activeColor == null && !recentActive && !favoritesActive,
             recent = if (!showRecent) null else recentActive,
+            favorites = favoritesActive,
+            onFavorites = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(null, favorites = true) },
             onRecent = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(null, recent = true) },
             colors = shownColors,
             activeColor = activeColor,
@@ -366,8 +380,9 @@ private fun BackstageContent(
             onUnpin = { editor.unpinFolder(it.uri) },
             onOpenFolder = { uri -> selectView(BackstageView.HOME); explorerNav = ExplorerNav(uri) },
             onNewSubject = { namingNewSubject = true },
-            onNewFolder = { parent -> namingFolderIn = parent },
+            onNewFolder = { parent -> namingFolderIn = parent.ifEmpty { editor.browseRoot?.let(editor::browseRootDocId).orEmpty() } },
             onRenameFolder = { entry -> renamingTreeFolder = entry },
+            onColorSubject = { entry -> coloringSubject = entry },
         )
     }
     renamingColor?.let { c -> ColorNameDialog(editor, c) { renamingColor = null } }
@@ -386,13 +401,16 @@ private fun BackstageContent(
                 val root = editor.browseRoot
                 if (root != null && parent != null) {
                     scope.launch {
-                        val made = withContext(Dispatchers.IO) { editor.createFolder(root, parent, name) }
+                        val made = withContext(Dispatchers.IO) { editor.createFolder(root, parent, name, asSubject = isSubject) }
                         if (made) subjectEpoch++
                     }
                 }
             },
             onDismiss = { namingNewSubject = false; namingFolderIn = null },
         )
+    }
+    coloringSubject?.let { entry ->
+        SubjectCustomizeDialog(editor, entry, { coloringSubject = null }) { subjectEpoch++ }
     }
     renamingTreeFolder?.let { entry ->
         NameDialog(
@@ -495,41 +513,27 @@ private fun BackstageContent(
 }
 
 /**
- * A top-level folder — a subject — and the folders inside it, as the sidebar lists the tree.
- * [counts] is how many notes each of those folders holds; [own] those sitting at the subject's top.
+ * A top-level subject or ordinary folder and its flattened descendants.
+ * Each descendant keeps its depth and direct document count.
  */
+private data class SidebarTreeFolder(val entry: BrowseEntry, val depth: Int, val count: Int)
 private class SidebarSubject(
     val folder: BrowseEntry,
-    val folders: List<BrowseEntry>,
-    val counts: Map<String, Int>,
+    val folders: List<SidebarTreeFolder>,
     val own: Int,
+    val isSubject: Boolean,
 ) {
-    val total: Int get() = own + folders.sumOf { counts[it.documentUri] ?: 0 }
-}
-
-/** The colours a subject's dot takes, by name in turn, as Notability's subjects wear them. */
-private val SUBJECT_DOTS = listOf(
-    com.xnotes.core.model.Rgba(0xF2, 0x9E, 0x3B),
-    com.xnotes.core.model.Rgba(0xE0, 0x5E, 0x5B),
-    com.xnotes.core.model.Rgba(0x5E, 0xA5, 0x5C),
-    com.xnotes.core.model.Rgba(0x4C, 0x8D, 0xD9),
-    com.xnotes.core.model.Rgba(0x8E, 0x6F, 0xC9),
-    com.xnotes.core.model.Rgba(0x3F, 0xA6, 0x9C),
-)
-
-private fun subjectDot(name: String): com.xnotes.core.model.Rgba {
-    val i = ((name.hashCode() % SUBJECT_DOTS.size) + SUBJECT_DOTS.size) % SUBJECT_DOTS.size
-    return SUBJECT_DOTS[i]
+    val total: Int get() = own + folders.sumOf { it.count }
 }
 
 /** A sidebar pick for the explorer: a pinned folder, a colour to filter the whole tree by, or neither for the root. */
-private class ExplorerNav(val folderUri: String?, val color: Rgba? = null, val recent: Boolean = false)
+private class ExplorerNav(val folderUri: String?, val color: Rgba? = null, val recent: Boolean = false, val favorites: Boolean = false)
 
 /** The sidebar's line into the explorer: a pick to act on, and where the explorer reports what it shows. */
 private class ExplorerLink(
     val nav: ExplorerNav?,
     val onNavHandled: () -> Unit,
-    val onPlace: (folderDocId: String?, color: Rgba?, recent: Boolean) -> Unit,
+    val onPlace: (folderDocId: String?, color: Rgba?, recent: Boolean, favorites: Boolean) -> Unit,
 )
 
 /** What the sidebar and its rail show and do, shared so the two never drift apart. */
@@ -539,6 +543,8 @@ private class SidebarNav(
     /** Whether Recent is showing; null leaves Recent out of the sidebar. */
     val recent: Boolean?,
     val onRecent: () -> Unit,
+    val favorites: Boolean,
+    val onFavorites: () -> Unit,
     /** Named colours only, by name; unnamed ones never reach the sidebar. */
     val colors: List<Pair<Rgba, String>>,
     val activeColor: Rgba?,
@@ -564,6 +570,7 @@ private class SidebarNav(
     val onNewSubject: () -> Unit,
     val onNewFolder: (parentDocId: String) -> Unit,
     val onRenameFolder: (BrowseEntry) -> Unit,
+    val onColorSubject: (BrowseEntry) -> Unit,
 )
 
 /** The full sidebar, drawn on the surface its caller gives it: a floating sheet on wide screens, a slide-over drawer on phones. */
@@ -587,37 +594,37 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Command(XnotesIcons.home, stringResource(R.string.home), selected = nav.homeSelected) { nav.onHome() }
             nav.recent?.let { on -> Command(XnotesIcons.clock, stringResource(R.string.recent), selected = on) { nav.onRecent() } }
-            val subjectIds = nav.subjects.mapNotNull {
-                runCatching { android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(it.folder.documentUri)) }.getOrNull()
-            }
+            Command(XnotesIcons.star, stringResource(R.string.favorites), selected = nav.favorites) { nav.onFavorites() }
             SubjectHeader(
-                canAddFolder = nav.activeFolder != null && nav.activeFolder in subjectIds,
+                canAddFolder = true,
                 onNewSubject = nav.onNewSubject,
-                onNewFolder = { nav.activeFolder?.let(nav.onNewFolder) },
+                onNewFolder = { nav.onNewFolder(nav.activeFolder ?: "") },
             )
+            var expandedFolders by remember { mutableStateOf(setOf<String>()) }
             nav.subjects.forEach { subject ->
-                val subjectId = runCatching { android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(subject.folder.documentUri)) }.getOrNull()
-                key(subject.folder.documentUri) {
-                    SidebarSubjectRow(
-                        name = subject.folder.name,
-                        dot = subjectDot(subject.folder.name),
-                        count = subject.total,
-                        selected = subjectId != null && subjectId == nav.activeFolder,
-                        onClick = { nav.onOpenFolder(subject.folder.documentUri) },
-                        onRename = { nav.onRenameFolder(subject.folder) },
-                    )
-                    subject.folders.forEach { folder ->
-                        val folderId = runCatching { android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(folder.documentUri)) }.getOrNull()
-                        key(folder.documentUri) {
-                            SidebarFolder(
-                                label = folder.name,
-                                depth = 1,
-                                selected = folderId != null && folderId == nav.activeFolder,
-                                count = subject.counts[folder.documentUri] ?: 0,
-                                onClick = { nav.onOpenFolder(folder.documentUri) },
-                                onRename = { nav.onRenameFolder(folder) },
-                            )
+                val rows = listOf(SidebarTreeFolder(subject.folder,0,subject.total)) + subject.folders
+                var hiddenBelow: Int? = null
+                rows.forEachIndexed { index, row ->
+                    if (hiddenBelow != null && row.depth > hiddenBelow!!) return@forEachIndexed
+                    hiddenBelow = null
+                    val folder = row.entry
+                    val uri = folder.documentUri
+                    val hasChildren = rows.getOrNull(index+1)?.depth?.let { it > row.depth } == true
+                    val expanded = uri in expandedFolders
+                    if (hasChildren && !expanded) hiddenBelow = row.depth
+                    val folderId = runCatching { android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(uri)) }.getOrNull()
+                    val toggle = {
+                        if (hasChildren) {
+                            val descendants = rows.drop(index+1).takeWhile { it.depth > row.depth }.map { it.entry.documentUri }.toSet()
+                            expandedFolders = if (expanded) expandedFolders - descendants - uri else expandedFolders + uri
                         }
+                        nav.onOpenFolder(uri)
+                    }
+                    key(uri) {
+                        if (index == 0 && subject.isSubject) SidebarSubjectRow(folder.name,subjectColor(folder),subject.total,
+                            folderId == nav.activeFolder,toggle,{ nav.onColorSubject(folder) },hasChildren,expanded)
+                        else SidebarFolder(folder.name,row.depth,folderId == nav.activeFolder,row.count,toggle,
+                            { nav.onRenameFolder(folder) },hasChildren,expanded)
                     }
                 }
             }
@@ -670,6 +677,7 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             RailItem(XnotesIcons.home, stringResource(R.string.home), selected = nav.homeSelected) { nav.onHome() }
             nav.recent?.let { on -> RailItem(XnotesIcons.clock, stringResource(R.string.recent), selected = on) { nav.onRecent() } }
+            RailItem(XnotesIcons.star, stringResource(R.string.favorites), selected = nav.favorites) { nav.onFavorites() }
             if (nav.pins.isNotEmpty()) Spacer(Modifier.height(8.dp))
             nav.pins.forEachIndexed { i, pin ->
                 key(pin.uri) {
@@ -825,14 +833,18 @@ private fun SubjectHeader(canAddFolder: Boolean, onNewSubject: () -> Unit, onNew
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.subjects), color = palette.textDim.toComposeColor(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.subjects_and_folders), color = palette.textDim.toComposeColor(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
         Box {
             IconButton(onClick = { open = true }, modifier = Modifier.size(30.dp)) {
                 Icon(XnotesIcons.plus, stringResource(R.string.new_subject), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                MenuItem(stringResource(R.string.new_subject), XnotesIcons.folder) { open = false; onNewSubject() }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.new_subject)) },
+                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(SUBJECT_DOTS.first().toComposeColor())) },
+                    onClick = { open = false; onNewSubject() },
+                )
                 MenuItem(stringResource(R.string.new_folder), XnotesIcons.newFolder, enabled = canAddFolder) { open = false; onNewFolder() }
             }
         }
@@ -849,6 +861,8 @@ private fun SidebarSubjectRow(
     selected: Boolean,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    hasChildren: Boolean = false,
+    expanded: Boolean = false,
 ) {
     val palette = LocalPalette.current
     Row(
@@ -858,11 +872,13 @@ private fun SidebarSubjectRow(
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(dot.toComposeColor()))
-        Spacer(Modifier.width(14.dp))
+        Box(Modifier.size(20.dp).clip(CircleShape).background(dot.toComposeColor()), contentAlignment = Alignment.Center) {
+            if (hasChildren && expanded) Icon(XnotesIcons.minus, "收起主题 $name", tint = Color.Black.copy(alpha = .65f), modifier = Modifier.size(13.dp))
+        }
+        Spacer(Modifier.width(20.dp))
         Text(
             name,
-            color = if (selected) palette.selectionForeground.toComposeColor() else palette.text.toComposeColor(),
+            color = dot.toComposeColor(),
             fontSize = 15.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
@@ -885,17 +901,23 @@ private fun SidebarFolder(
     count: Int,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    hasChildren: Boolean = false,
+    expanded: Boolean = false,
 ) {
     val palette = LocalPalette.current
     Row(
         Modifier
             .sidebarRow(selected)
             .combinedClickable(onClick = onClick, onLongClick = onRename)
-            .padding(start = 20.dp + (depth * 26).dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(20.dp).clip(CircleShape).background(if (hasChildren) palette.textDim.toComposeColor().copy(alpha=.22f) else Color.Transparent),contentAlignment=Alignment.Center) {
+            if (hasChildren && expanded) Icon(XnotesIcons.minus,"收起文件夹 $label",modifier=Modifier.size(13.dp),tint=palette.text.toComposeColor())
+        }
+        Spacer(Modifier.width(20.dp + (depth * 26).dp))
         Icon(
-            XnotesIcons.file,
+            XnotesIcons.folder,
             contentDescription = null,
             tint = (if (selected) palette.selectionForeground else palette.textDim).toComposeColor(),
             modifier = Modifier.size(16.dp),
@@ -1187,6 +1209,7 @@ private fun ExplorerSection(
     val root = editor.browseRoot
     val nav = link.nav
     if (root == null) {
+        LaunchedEffect(editor) { editor.useInternalStorage() }
         if (nav != null) LaunchedEffect(nav) { link.onNavHandled() }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1207,7 +1230,7 @@ private fun ExplorerSection(
                 Text(stringResource(R.string.choose_folder_hint), color = palette.textDim.toComposeColor(), fontSize = 14.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PrimaryButton(XnotesIcons.folder, stringResource(R.string.choose_folder), Modifier.fillMaxHeight(), calls.pickRoot)
+                    PrimaryButton(XnotesIcons.folder, stringResource(R.string.choose_folder), Modifier.fillMaxHeight(), onClick = calls.pickRoot)
                     PrimaryButton(XnotesIcons.database, stringResource(R.string.use_app_storage), Modifier.fillMaxHeight()) { editor.useInternalStorage() }
                 }
                 Spacer(Modifier.weight(1f))
@@ -1259,6 +1282,7 @@ private fun ExplorerSection(
     var kindFilter by remember(root) { mutableStateOf<EntryKind?>(null) }
     // Set from the sidebar: what was opened lately, from every folder, in place of the folder.
     var showRecent by remember(root) { mutableStateOf(false) }
+    var showFavorites by remember(root) { mutableStateOf(false) }
     var includeSubfolders by remember(root) { mutableStateOf(true) }
     var timelineMonth by remember(root) { mutableStateOf<YearMonth?>(null) }
     var columnsPick by remember(root) { mutableStateOf<BrowseEntry?>(null) }
@@ -1269,7 +1293,11 @@ private fun ExplorerSection(
     LaunchedEffect(nav) {
         val target = nav ?: return@LaunchedEffect
         val color = target.color
-        if (target.recent) {
+        showFavorites = target.favorites
+        if (target.favorites) {
+            showRecent = false
+            colorFilter = null
+        } else if (target.recent) {
             showRecent = true
             colorFilter = null
         } else if (color != null) {
@@ -1293,8 +1321,8 @@ private fun ExplorerSection(
         query = ""
         link.onNavHandled()
     }
-    LaunchedEffect(currentDocId, colorFilter, showRecent) { link.onPlace(if (stack.isEmpty()) null else currentDocId, colorFilter, showRecent) }
-    LaunchedEffect(query) { if (query.isNotBlank()) { colorFilter = null; showRecent = false } }
+    LaunchedEffect(currentDocId, colorFilter, showRecent, showFavorites) { link.onPlace(if (stack.isEmpty()) null else currentDocId, colorFilter, showRecent, showFavorites) }
+    LaunchedEffect(query) { if (query.isNotBlank()) { colorFilter = null; showRecent = false; showFavorites = false } }
     // Home opens on the folder last shown when set to; until that's settled, nothing is saved over it.
     var settled by remember(root) { mutableStateOf(false) }
     LaunchedEffect(root) {
@@ -1329,7 +1357,8 @@ private fun ExplorerSection(
     val setView: (ExplorerView) -> Unit = { editor.setView(folderKey, it) }
     val setViewNow = rememberUpdatedState(setView)
     val searching = query.isNotBlank()
-    val flat = searching || colorFilter != null || showRecent
+    BackHandler(enabled = showFavorites) { showFavorites = false; selection.clear() }
+    val flat = searching || colorFilter != null || showRecent || showFavorites
     val layout = when {
         flat && (view.layout == ExplorerLayout.COLUMNS || view.layout == ExplorerLayout.TIMELINE) -> ExplorerLayout.GRID
         compactScreen && view.layout == ExplorerLayout.COLUMNS -> ExplorerLayout.LIST
@@ -1372,8 +1401,12 @@ private fun ExplorerSection(
     val pinnedRaw by produceState(emptyList<BrowseEntry>(), root, showPinned, editor.notePins, refreshKey, editor.tabs.homeEpoch, editor.treeVersion) {
         value = if (showPinned && editor.notePins.isNotEmpty()) withContext(Dispatchers.IO) { editor.pinnedEntries(root) } else emptyList()
     }
+    val favorites by produceState<List<BrowseEntry>>(emptyList(), root, showFavorites, editor.favoritePaths, editor.treeVersion, refreshKey) {
+        value = if (showFavorites) withContext(Dispatchers.IO) { editor.favoriteEntries(root) } else emptyList()
+    }
     val pinnedUris = remember(pinnedRaw) { pinnedRaw.mapTo(HashSet()) { it.documentUri } }
     val source: List<BrowseEntry>? = when {
+        showFavorites -> favorites
         showRecent -> recents?.map { it.entry }
         colorFilter != null -> colorResults
         searching -> results
@@ -1393,9 +1426,9 @@ private fun ExplorerSection(
     }
     val kindOf: (BrowseEntry) -> EntryKind = { entryKind(it) }
     val withCreated: (BrowseEntry) -> BrowseEntry = { e -> editor.createdOf(e).let { if (it == e.created) e else e.copy(created = it) } }
-    val arrange: (List<BrowseEntry>) -> List<BrowseEntry> = remember(view.sortKey, view.descending, view.folders, kindFilter, metaTick) {
+    val arrange: (List<BrowseEntry>) -> List<BrowseEntry> = remember(view.sortKey, view.descending, view.folders, kindFilter, metaTick, showFavorites) {
         { list ->
-            list.filter { e -> if (e.isDir) view.folders != FolderPlacement.HIDDEN && kindFilter == null else kindFilter == null || kindOf(e) == kindFilter }
+            list.filter { e -> if (e.isDir) (showFavorites || view.folders != FolderPlacement.HIDDEN) && kindFilter == null else kindFilter == null || kindOf(e) == kindFilter }
                 .map(withCreated)
                 .sortedWith(explorerComparator(view.sortKey, view.descending, foldersFirst = view.folders != FolderPlacement.MIXED) { it.created })
         }
@@ -1414,10 +1447,10 @@ private fun ExplorerSection(
     }
     val pinned = remember(pinnedRaw, arrange, showPinned) { if (showPinned) arrange(pinnedRaw).filterNot { it.isDir } else emptyList() }
     val now = remember(arranged) { System.currentTimeMillis() }
-    val folderRow = remember(arranged, view.folders, layout) {
-        if (view.folders == FolderPlacement.TOP && layout != ExplorerLayout.TIMELINE) arranged.orEmpty().filter { it.isDir } else emptyList()
+    val folderRow = remember(arranged, view.folders, layout, showFavorites) {
+        if (!showFavorites && view.folders == FolderPlacement.TOP && layout != ExplorerLayout.TIMELINE) arranged.orEmpty().filter { it.isDir } else emptyList()
     }
-    val pool = remember(arranged, view.folders) { if (view.folders == FolderPlacement.MIXED) arranged.orEmpty() else arranged.orEmpty().filterNot { it.isDir } }
+    val pool = remember(arranged, view.folders, showFavorites) { if (showFavorites || view.folders == FolderPlacement.MIXED) arranged.orEmpty() else arranged.orEmpty().filterNot { it.isDir } }
     val colorNames = editor.colorNames
     val groups = remember(pool, view.groupBy, view.sortKey, view.descending, colorNames, metaTick, showRecent) {
         groupEntries(
@@ -1489,7 +1522,7 @@ private fun ExplorerSection(
 
     val callsNow = rememberUpdatedState(calls)
     val prefsNow = rememberUpdatedState(prefs)
-    val rootName by produceState(editor.cachedRootName(root), root) { value = withContext(Dispatchers.IO) { editor.browseRootName(root) } }
+    val rootName: String? = stringResource(R.string.home)
     fun openChain(folderUri: String) {
         scope.launch {
             val chain = withContext(Dispatchers.IO) { editor.folderChain(root, folderUri) }
@@ -1498,6 +1531,7 @@ private fun ExplorerSection(
                 stack.addAll(chain)
                 colorFilter = null
                 showRecent = false
+                showFavorites = false
                 query = ""
                 clearUp()
             }
@@ -1506,7 +1540,7 @@ private fun ExplorerSection(
     fun openFolder(e: BrowseEntry) {
         opError = null
         // Read afresh: the tile callbacks outlive the composition this was built in.
-        if (query.isNotBlank() || colorFilter != null || showRecent) openChain(e.documentUri) else {
+        if (query.isNotBlank() || colorFilter != null || showRecent || showFavorites) openChain(e.documentUri) else {
             stack.add(editor.browseDocId(e.documentUri) to e.name)
             columnsPick = null
         }
@@ -1651,6 +1685,7 @@ private fun ExplorerSection(
     // A failed operation shows in the app's snackbar, which stays in view however far the files are scrolled.
     LaunchedEffect(opError) { opError?.let { editor.say(it); opError = null } }
     val empty = when {
+        showFavorites && favorites.isEmpty() -> EmptyState(stringResource(R.string.favorites_empty), EmptyArt.PAGES)
         colorFilter != null && colorResults == null -> EmptyState(stringResource(R.string.finding))
         colorFilter != null && colorResults!!.isEmpty() -> EmptyState(stringResource(R.string.nothing_this_colour), EmptyArt.SEARCH)
         searching && results == null -> EmptyState(stringResource(R.string.searching))
@@ -1685,8 +1720,31 @@ private fun ExplorerSection(
     val liftNow: () -> Float = remember(headerLift) { { headerLift.value } }
     val floatFill = palette.surface.toComposeColor()
     val floatEdge = palette.border.toComposeColor()
+    var quickCreating by remember { mutableStateOf(false) }
+    fun quickCreate(canvas: Boolean) {
+        if (quickCreating) return
+        quickCreating = true
+        scope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    if (canvas) editor.createBlankCanvasFile(root, currentDocId, "")
+                    else editor.createBlankNoteFile(root, currentDocId, "")
+                }
+                if (uri != null) {
+                    refreshKey++
+                    callsNow.value.openFile(uri)
+                } else editor.message = context.getString(if (canvas) R.string.err_create_canvas else R.string.err_create_note)
+            } finally { quickCreating = false }
+        }
+    }
+    val createDocument: (@Composable () -> Unit)? = if ((selection.isNotEmpty() && dragPos == null) || showRecent || showFavorites) null else ({
+        DocumentCreateTile(view.thumb == ThumbShape.PAGE, !quickCreating && dragPos == null, { quickCreate(prefs.quickCreateKind == "canvas") }) { close ->
+            NewItemMenuItems(close, onCreateMode, calls.importPdf)
+        }
+    })
     // The chip row is the files' first row, so it scrolls away with them; under the pinned selection bar it stays empty.
     val chipRow: @Composable (Dp) -> Unit = { height ->
+        Column {
         Box(Modifier.fillMaxWidth().height(height).padding(top = 8.dp)) {
             if (selection.isEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1760,43 +1818,16 @@ private fun ExplorerSection(
                 }
             }
         }
+        if (layout != ExplorerLayout.GRID && layout != ExplorerLayout.GALLERY) createDocument?.let { tile -> Box(Modifier.width(150.dp).padding(vertical = 12.dp)) { tile() } }
+        }
     }
 
     val viewNow = rememberUpdatedState(view)
     val pinchable = layout == ExplorerLayout.GRID || layout == ExplorerLayout.GALLERY || layout == ExplorerLayout.TIMELINE
     val filesNow = rememberUpdatedState(arranged.orEmpty())
     val pinnedNow = rememberUpdatedState(pinned)
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            // The keyboard slides over the files; ending the body at its edge lets the last ones scroll clear of it.
-            Modifier.fillMaxSize().imePadding()
-                .onPlaced { boxCoords = it }
-                // Pinching the tiles steps their size, a step each time the fingers spread or close far enough.
-                .then(if (!pinchable) Modifier else Modifier.pointerInput(layout) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        var zoom = 1f
-                        do {
-                            val e = awaitPointerEvent(PointerEventPass.Initial)
-                            if (e.changes.count { it.pressed } >= 2) {
-                                zoom *= e.calculateZoom()
-                                e.changes.forEach { if (it.positionChanged()) it.consume() }
-                                val step = when { zoom > 1.3f -> 1; zoom < 0.77f -> -1; else -> 0 }
-                                if (step != 0) {
-                                    val v = viewNow.value
-                                    val size = TileSize.entries[(v.tileSize.ordinal + step).coerceIn(0, TileSize.entries.lastIndex)]
-                                    if (size != v.tileSize) setViewNow.value(v.copy(tileSize = size))
-                                    zoom = 1f
-                                }
-                            }
-                        } while (e.changes.any { it.pressed })
-                    }
-                })
-                // Drag-to-move lives on the container (not the tiles) so the gesture keeps running while
-                // the body auto-scrolls and the picked-up tile scrolls out of view. We can't reuse the
-                // tiles' clickable for the long-press because a child consuming it (consumeUntilUp) would
-                // starve this ancestor, so this is a hand-rolled long-press that hit-tests the file tiles
-                // and consumes in the Initial pass (ahead of the tiles) to claim the gesture cleanly.
+    val currentDocNow = rememberUpdatedState(currentDocId)
+    Box(Modifier.fillMaxSize()
                 .pointerInput(root) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -1818,11 +1849,12 @@ private fun ExplorerSection(
                             true
                         }
                         if (!longPress) return@awaitEachGesture
-                        // Long-press fired. Find the file tile under the finger; ignore folders/empty.
+                        // Long-press fired. Find the document or folder tile under the held finger.
                         val winDown = boxCoords?.localToWindow(down.position) ?: return@awaitEachGesture
-                        val hitUri = fileSpots.entries.firstOrNull { it.value.isAttached && it.value.boundsInWindow().contains(winDown) }?.key
+                        val hitUri = (folderSpots.entries + fileSpots.entries).firstOrNull { it.value.isAttached && it.value.boundsInWindow().contains(winDown) }?.key
                         if (hitUri == null) return@awaitEachGesture
-                        if (selection.none { it.documentUri == hitUri }) {
+                        val held = filesNow.value.firstOrNull { it.documentUri == hitUri } ?: pinnedNow.value.firstOrNull { it.documentUri == hitUri }
+                        if (held?.isDir != true && selection.none { it.documentUri == hitUri }) {
                             // First long-press selects. Consume to the up (Initial pass, ahead of the
                             // tile) so its click can't toggle the selection straight back off.
                             val hit = filesNow.value.firstOrNull { it.documentUri == hitUri } ?: pinnedNow.value.firstOrNull { it.documentUri == hitUri }
@@ -1835,19 +1867,19 @@ private fun ExplorerSection(
                             } while (e.changes.any { it.id == down.id && it.pressed })
                             return@awaitEachGesture
                         }
-                        // Second long-press on a selected tile: pick the whole selection up and drag it.
-                        // Dragging moves files only; if any folder is selected, claim the gesture but don't drag.
-                        if (selection.any { it.isDir }) {
-                            do {
-                                val e = awaitPointerEvent(PointerEventPass.Initial)
-                                e.changes.forEach { it.consume() }
-                            } while (e.changes.any { it.id == down.id && it.pressed })
-                            return@awaitEachGesture
+                        // Folders lift on the first hold; documents retain selection-then-drag.
+                        if (held?.isDir == true && selection.none { it.documentUri == hitUri }) {
+                            selection.clear(); selection.add(held)
                         }
-                        val rect = fileSpots[hitUri]?.takeIf { it.isAttached }?.boundsInWindow()
+                        val rect = (folderSpots[hitUri] ?: fileSpots[hitUri])?.takeIf { it.isAttached }?.boundsInWindow()
+                        val originFolder = currentDocNow.value
                         dragItems = selection.toList()
                         dragCardSize = rect?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
                         var pos = winDown
+                        var lastFolder = originFolder
+                        var navigationAnchor = pos
+                        var navigated = false
+                        var movedAfterNavigation = false
                         dragPos = pos
                         updateDropTarget(pos)
                         while (true) {
@@ -1856,17 +1888,26 @@ private fun ExplorerSection(
                             // Read the delta before consuming: positionChange() reports zero once consumed.
                             val delta = c.positionChange()
                             c.consume()
-                            if (!c.pressed) break
+                            if (currentDocNow.value != lastFolder) {
+                                lastFolder = currentDocNow.value
+                                navigationAnchor = pos
+                                navigated = true
+                                movedAfterNavigation = false
+                            }
                             pos += delta
+                            if (navigated && (pos - navigationAnchor).getDistance() > viewConfiguration.touchSlop) movedAfterNavigation = true
+                            if (!c.pressed) break
                             dragPos = pos
                             updateDropTarget(pos)
                         }
                         // Drop: move the carried notes into the highlighted folder, then pulse it.
-                        val target = dropTargetUri
+                        updateDropTarget(pos)
+                        if (currentDocNow.value != lastFolder) { navigated = true; movedAfterNavigation = false }
+                        val target = dropTargetUri.takeUnless { navigated && !movedAfterNavigation }
+                        val targetDocId = target?.let(editor::browseDocId) ?: currentDocNow.value.takeIf { navigated || it != originFolder }
                         val items = dragItems
                         dragPos = null; dropTargetUri = null; dragItems = emptyList()
-                        if (target != null) {
-                            val targetDocId = editor.browseDocId(target)
+                        if (targetDocId != null) {
                             pulseUri = target; opError = null
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) {
@@ -1879,6 +1920,38 @@ private fun ExplorerSection(
                         }
                     }
                 }
+    ) {
+        Box(
+            // The keyboard slides over the files; ending the body at its edge lets the last ones scroll clear of it.
+            Modifier.fillMaxSize().imePadding()
+                .onPlaced { boxCoords = it }
+                // Pinching the tiles steps their size, a step each time the fingers spread or close far enough.
+                .then(if (!pinchable) Modifier else Modifier.pointerInput(layout) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var zoom = 1f
+                        do {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            if (dragPos != null) return@awaitEachGesture
+                            if (e.changes.count { it.pressed } >= 2) {
+                                zoom *= e.calculateZoom()
+                                e.changes.forEach { if (it.positionChanged()) it.consume() }
+                                val step = when { zoom > 1.3f -> 1; zoom < 0.77f -> -1; else -> 0 }
+                                if (step != 0) {
+                                    val v = viewNow.value
+                                    val size = TileSize.entries[(v.tileSize.ordinal + step).coerceIn(0, TileSize.entries.lastIndex)]
+                                    if (size != v.tileSize) setViewNow.value(v.copy(tileSize = size))
+                                    zoom = 1f
+                                }
+                            }
+                        } while (e.changes.any { it.pressed })
+                    }
+                })
+                // Drag-to-move lives on the container (not the tiles) so the gesture keeps running while
+                // the body auto-scrolls and the picked-up tile scrolls out of view. We can't reuse the
+                // tiles' clickable for the long-press because a child consuming it (consumeUntilUp) would
+                // starve this ancestor, so this is a hand-rolled long-press that hit-tests the file tiles
+                // and consumes in the Initial pass (ahead of the tiles) to claim the gesture cleanly.
                 .then(
                     // In select mode, tapping empty space (not a tile) clears the selection.
                     if (selection.isNotEmpty()) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selection.clear() } else Modifier,
@@ -1896,17 +1969,13 @@ private fun ExplorerSection(
             })
             val gridTop: (LazyGridScope.() -> Unit)? = shelfBlock?.let { c -> { item(key = "shelves", span = { GridItemSpan(maxLineSpan) }, contentType = "shelves") { c() } } }
             when {
-                empty != null && !shelves -> Column(Modifier.fillMaxSize()) {
+                empty != null && !shelves && layout != ExplorerLayout.GRID && layout != ExplorerLayout.GALLERY -> Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(EXPLORER_HEADER))
                     chipRow(48.dp)
-                    EmptyPane(empty.text, empty.art, if (!empty.offersCreate) null else { {
-                        PrimaryButton(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
-                        PrimaryButton(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
-                        PrimaryButton(XnotesIcons.importDoc, stringResource(R.string.import_pdf), onClick = calls.importPdf)
-                    } })
+                    EmptyPane(empty.text, empty.art)
                 }
-                layout == ExplorerLayout.GRID -> GridBody(body, gridState, gridColumns(screenWidthDp, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize())
-                layout == ExplorerLayout.GALLERY -> GalleryBody(body, galleryState, galleryColumns(railedWidth, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize())
+                layout == ExplorerLayout.GRID -> GridBody(body, gridState, gridColumns(screenWidthDp, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize(), createDocument)
+                layout == ExplorerLayout.GALLERY -> GalleryBody(body, galleryState, galleryColumns(railedWidth, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize(), createDocument)
                 layout == ExplorerLayout.LIST -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     ListBody(
                         body, listState, wide = maxWidth >= 720.dp,
@@ -1977,7 +2046,11 @@ private fun ExplorerSection(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         Box(Modifier.height(40.dp).floatingBacking(liftNow, CircleShape, floatFill, floatEdge).liftPadding(liftNow, 14.dp), contentAlignment = Alignment.CenterStart) {
                             val filter = colorFilter
-                            if (showRecent) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (showFavorites) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(XnotesIcons.star, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.favorites), color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            } else if (showRecent) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(XnotesIcons.clock, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.recent), color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -2005,7 +2078,7 @@ private fun ExplorerSection(
                                 Spacer(Modifier.width(8.dp))
                                 Crumb(rootName ?: stringResource(R.string.folder), current = stack.isEmpty()) { stack.clear(); clearUp() }
                                 stack.forEachIndexed { i, (_, name) ->
-                                    Text("/", color = palette.textDim.toComposeColor(), fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                                    Icon(XnotesIcons.next, null, tint = palette.textDim.toComposeColor().copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 5.dp).size(12.dp))
                                     Crumb(name, current = i == stack.lastIndex) {
                                         while (stack.size > i + 1) stack.removeAt(stack.lastIndex)
                                         clearUp()
@@ -2016,14 +2089,8 @@ private fun ExplorerSection(
                     }
                     Spacer(Modifier.width(8.dp))
                     ExplorerSearchField(query, { query = it }, expandedWidth = if (wide) 320.dp else (headerWidth - 144.dp).coerceAtLeast(160.dp), lift = liftNow)
-                    if (wide && switcherLayouts.size > 1) {
-                        Spacer(Modifier.width(8.dp))
-                        LayoutSwitcher(switcherLayouts, layout, liftNow) { setView(view.copy(layout = it)); columnsPick = null }
-                    }
-                    Spacer(Modifier.width(4.dp))
                     var optionsOpen by remember { mutableStateOf(false) }
                     Box(Modifier.floatingBacking(liftNow, CircleShape, floatFill, floatEdge)) {
-                        ExplorerIcon(XnotesIcons.sliders, stringResource(R.string.view_options)) { optionsOpen = true }
                         if (optionsOpen) {
                             ViewOptionsMenu(
                                 view = view.copy(layout = layout),
@@ -2042,6 +2109,8 @@ private fun ExplorerSection(
                     Box(Modifier.floatingBacking(liftNow, CircleShape, floatFill, floatEdge)) {
                         ExplorerIcon(XnotesIcons.more, stringResource(R.string.more)) { moreOpen = true }
                         DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                            MenuItem(stringResource(R.string.toolbar_view), layoutIcon(ExplorerLayout.GRID), more = true) { moreOpen = false; optionsOpen = true }
+                            MenuDivider()
                             NewItemMenuItems({ moreOpen = false }, onCreateMode, calls.importPdf)
                             MenuDivider()
                             clipboard?.let { clip ->
@@ -2136,8 +2205,8 @@ private fun ExplorerSection(
                 }
             }
         }
-        CreateButton(
-            exporting = selection.isNotEmpty(),
+        if (selection.isNotEmpty()) CreateButton(
+            exporting = true,
             onCreateMode = onCreateMode,
             onImportPdf = calls.importPdf,
             onExport = {
@@ -2274,7 +2343,7 @@ private fun ExplorerSection(
                     }
                     createMode == CreateMode.CANVAS -> scope.launch {
                         val uri = withContext(Dispatchers.IO) { editor.createBlankCanvasFile(root, currentDocId, n) }
-                        if (uri != null) { onCreateMode(CreateMode.NONE); refreshKey++ } else fieldError = context.getString(R.string.err_create_canvas)
+                        if (uri != null) { onCreateMode(CreateMode.NONE); refreshKey++; callsNow.value.openFile(uri) } else fieldError = context.getString(R.string.err_create_canvas)
                     }
                     else -> scope.launch {
                         // Just create the note in the explorer — it opens only when the user taps it.
@@ -2459,9 +2528,10 @@ internal fun Crumb(text: String, current: Boolean, onClick: () -> Unit) {
     Text(
         text,
         color = (if (current) palette.text else palette.textDim).toComposeColor(),
+        fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
         fontSize = 14.sp,
         maxLines = 1,
-        modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(enabled = !current, onClick = onClick).padding(horizontal = 6.dp, vertical = 5.dp),
     )
 }
 
@@ -2580,14 +2650,14 @@ private fun DragPreview(editor: Editor, items: List<BrowseEntry>, sizePx: IntSiz
 @Composable
 private fun StackedNoteCard(editor: Editor, entry: BrowseEntry, modifier: Modifier) {
     val palette = LocalPalette.current
-    val thumb = editor.cachedNoteTile(entry.documentUri, entry.name, entry.modified)
+    val thumb = if (entry.isDir) null else editor.cachedNoteTile(entry.documentUri, entry.name, entry.modified)
     val shape = MaterialTheme.shapes.medium
     Column(modifier.clip(shape).background(palette.desk.toComposeColor()).border(1.dp, palette.accent.toComposeColor(), shape)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(palette.paper.toComposeColor())) {
             if (thumb != null) {
                 Image(thumb, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize())
             } else {
-                Icon(XnotesIcons.file, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(32.dp).align(Alignment.Center))
+                Icon(if (entry.isDir) XnotesIcons.folder else XnotesIcons.file, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(32.dp).align(Alignment.Center))
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -2658,8 +2728,9 @@ private fun NameDialog(
 private const val PRESS_FILL_MS = 120L
 
 /** Line glyph above a label in a bordered box; fills with the selection container while pressed. Matches the About pane buttons. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PrimaryButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PrimaryButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onDoubleClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     // Keep the pressed fill visible for a minimum time so even a millisecond tap registers.
@@ -2694,7 +2765,7 @@ private fun PrimaryButton(icon: ImageVector, label: String, modifier: Modifier =
             .clip(shape)
             .background(if (pressed) palette.selectionBackground.toComposeColor() else Color.Transparent)
             .border(1.dp, if (pressed) accent else palette.border.toComposeColor(), shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .combinedClickable(interactionSource = interaction, indication = null, enabled = enabled, onDoubleClick = onDoubleClick, onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

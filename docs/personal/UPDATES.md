@@ -15,6 +15,7 @@
 
 - 正式 release tag：`personal-<versionCode>`，如 `personal-74`。
 - APK asset：`xnotes-personal-<versionCode>.apk`，完整通用 debug APK，支持三种现有 ABI。
+- 从 77 起同时提供相同字节的 `xnotes-personal.apk`，供 README 固定直链 `/releases/latest/download/xnotes-personal.apk` 使用；旧客户端继续按版本化名称检查更新。两个附件均核对远端 SHA-256 后才发布。
 - 使用 GitHub asset 自带的 `digest: sha256:...` 和 `size`；无校验值的版本不提示更新。
 - 草稿、预发布、旧版本及缺失 APK 的发布均忽略。
 - 只接受配置仓库下精确匹配的 HTTPS 下载地址。

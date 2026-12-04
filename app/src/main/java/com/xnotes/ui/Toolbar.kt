@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -91,12 +92,12 @@ fun Toolbar(
     // The five stroke tools use the designed vector drawables (res/drawable/ic_stroke_*),
     // tinted at the call site like every other icon; the rest use the built-in line set.
     val toolIcons: Map<Tool, ImageVector> = mapOf(
-        Tool.PEN to ImageVector.vectorResource(R.drawable.ic_stroke_regular),
+        Tool.PEN to XnotesIcons.penNib,
         Tool.DASHED to ImageVector.vectorResource(R.drawable.ic_stroke_dashed),
         Tool.CALLIGRAPHY to ImageVector.vectorResource(R.drawable.ic_stroke_calligraphy),
         Tool.SPEED to ImageVector.vectorResource(R.drawable.ic_stroke_speed),
         Tool.TAPER to ImageVector.vectorResource(R.drawable.ic_stroke_taper),
-        Tool.HIGHLIGHTER to ImageVector.vectorResource(R.drawable.ic_stroke_highlighter),
+        Tool.HIGHLIGHTER to XnotesIcons.markerPen,
         Tool.ERASER to XnotesIcons.eraser,
         Tool.PAN to XnotesIcons.pan,
         Tool.SELECT to XnotesIcons.select,
@@ -122,7 +123,10 @@ fun Toolbar(
     ) {
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
-        editor.toolbarLayout.visibleSections.forEachIndexed { si, section ->
+        val writingSections = editor.toolbarLayout.visibleSections.map { section ->
+            section.copy(entries = section.visibleEntries.filter { it.item !in setOf(ToolbarItem.HOME, ToolbarItem.SIDEBAR, ToolbarItem.SEARCH, ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.IMAGE) })
+        }.filter { it.hasVisible }
+        writingSections.forEachIndexed { si, section ->
             if (si > 0) Separator()
             section.visibleEntries.forEach { entry ->
                 ToolbarItemView(
@@ -142,8 +146,7 @@ fun Toolbar(
                 )
             }
         }
-        if (editor.toolbarLayout.visibleSections.isNotEmpty()) Separator()
-        NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate)
+
     }
 }
 
@@ -188,7 +191,7 @@ private fun ToolbarItemView(
 
         // Marks a PDF's text, so a note without a PDF has no use for it.
         ToolbarItem.MARKUP ->
-            if (editor.hasPdf) ToolButton(editor, Tool.MARKUP, toolIcons[Tool.MARKUP], configForTool, setConfigForTool)
+            if (editor.hasPdf) ToolButton(editor, Tool.MARKUP, XnotesIcons.textSelect, configForTool, setConfigForTool)
 
         ToolbarItem.WAND ->
             ToolbarIcon(XnotesIcons.magicWand, stringResource(R.string.tool_wand), active = editor.wandEnabled) { editor.toggleWand() }
@@ -413,16 +416,17 @@ internal fun ToolbarIcon(
     enabled: Boolean = true,
     hint: String? = null,
     shortcut: String? = null,
+    foreground: Color? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
     val bar = LocalBar.current
-    val tint = when {
+    val tint = if (foreground != null) foreground.copy(alpha = if (enabled) 1f else .38f) else when {
         !enabled -> palette.disabled.toComposeColor()
         active -> palette.selectionForeground.toComposeColor()
         else -> palette.textDim.toComposeColor()
     }
-    val circle = palette.selectionBackground.toComposeColor()
+    val circle = foreground?.copy(alpha=.22f) ?: palette.selectionBackground.toComposeColor()
     // As glass a button's own mark is the same bead the gliding one is.
     val bead = glassHere()
     // No ripple: the circle is the feedback, and a white flash over it reads as a glitch.

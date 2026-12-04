@@ -2381,6 +2381,12 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     // History moves geometry the selection box cannot follow: an undone rotation puts the ink back
     // upright and leaves the box turned over it. The paged editor drops the selection for the same
     // reason, so both surfaces behave alike.
+    fun discardPenTapEdits(match: com.xnotes.canvas.PenTapPair.Match): Boolean {
+        if (!history.discardExactTail(match.before,match.edits,match.redoBefore)) return false
+        if (match.edits.isNotEmpty()) { interaction.clearSelection(); markDirty(); refresh(); view.publish() }
+        return true
+    }
+
     fun undo() {
         commitText() // a label being typed is the first thing undo takes back
         history.undo()

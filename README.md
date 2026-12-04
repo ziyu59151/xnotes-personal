@@ -8,14 +8,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest"><img src="https://img.shields.io/badge/下载-个人定制版-ec6cb9?style=flat-square" alt="下载个人定制版" /></a>
+  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk"><img src="https://img.shields.io/badge/下载-个人定制版-ec6cb9?style=flat-square" alt="下载个人定制版" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+" />
 </p>
 
 ## 安装与更新
 
-从[下载页面](https://github.com/ziyu59151/xnotes-personal-releases/releases/latest)获取 `xnotes-personal-*.apk`。
+从[下载最新版 APK](https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk)直接获取安卓安装包。
 本版包名 `com.xnotes.debug`，可以与原版共存；后续直接覆盖安装，避免卸载丢失应用存储中的笔记。
 首页侧边栏发现更新后显示入口，点击下载并打开系统安装确认。首次安装需允许来自该来源的应用。
 
@@ -24,7 +24,9 @@
 - 三档笔宽、三种常用颜色常驻工具栏，重复点击打开细调或 15 色盘。
 - 笔尖双击切换橡皮擦与原工具；主要面向分页笔记，无限画布尚未完整接入。
 - 自由套索保留闭合曲线，圈内笔点击或手指长按打开文字菜单；缩放入口支持自由拉伸。
-- 侧边栏按两级“主题 / 文件夹”组织笔记。
+- 首页是文档根目录；主题仅位于最外层，普通文件夹可以与主题并列并自由嵌套。
+- 文档区第一张虚线“新建”卡片统一收纳笔记、画布、PDF 导入和文件夹操作；双击按偏好设置在当前目录快速创建草稿。
+- 偏好设置提供外部文件三档访问控制，默认仅访问用户选择授权的文件和目录。
 - GitHub 应用内更新提示、下载完整性校验及系统覆盖安装。
 
 [改动记录](CHANGES.md) · [笔记保存与备份](docs/personal/DATA.md) · [开发与发布](docs/personal/DEVELOPMENT.md) · [更新机制](docs/personal/UPDATES.md) · [参与说明](CONTRIBUTING.md) · [验证记录](docs/personal/VERIFICATION.md)
@@ -112,3 +114,15 @@ You set all of these in Preferences, under Input.
 应用和上述设计来自 [shardulvs/xnotes-android](https://github.com/shardulvs/xnotes-android)。
 感谢上游作者及贡献者。本定制版不是官方发布，Google Play 和 F-Droid 上的原版不会更新这个渠道。
 项目采用 [MIT License](LICENSE)；原有第三方许可随源码保留。
+
+## 本地预览交互
+
+- 文件夹与文档右上角的五角星可切换收藏，侧边栏“收藏”集中查看。
+- 文件夹名称旁的小下尖打开更多操作；长按文件夹可拖入其他目录，也可保持按住、用另一根手指点路径或侧边栏导航后放下。
+- 顶部路径可点击上级名称返回；视图选项统一收在右上角“更多 → 视图”中。
+
+这些更改目前仅在本地预览，尚未推送或发布。
+
+笔记编辑采用“文档工具与信息 → 标签（未分屏等宽，分屏随文档比例） → 书写工具”三层布局；一个文档时隐藏标签栏，长按其他标签可在旁边打开分屏。双指撤销可在偏好设置调整；重做使用右上角按钮。主题采用书库图形，与普通文件夹区分；侧边栏主题长按可在自定义面板改名并选择预设颜色，圆点、名称和图形同步。PDF 文字批注提供选择、高亮、下划线、删除线和波浪线；搜索不含手写 OCR。
+
+文档分享入口提供“导出本页／全部导出”，居中选择 PDF 或 PNG，完成后进入系统分享面板，可交给已安装应用或保存到本机文件；页面缩略图菜单中的“多选”打开批量页面面板，可拷贝、旋转、导出、标记已查看、移动和移除页面。

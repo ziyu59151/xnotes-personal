@@ -47,6 +47,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
@@ -195,13 +198,16 @@ class EditorActivity : ComponentActivity() {
             val context = LocalContext.current
             // The tabs hear of every document the panes show, the restored session's included.
             val ed = remember { Editor(context).also { editor = it; it.tabs } }
-            LaunchedEffect(ed.fullscreen) { applyFullscreen(ed.fullscreen) }
+            LaunchedEffect(ed.fullscreen, ed.prefsVersion) { applyFullscreen(ed.fullscreen) }
             // A pen barrel's double tap reaches the app as a broadcast, not as input (see
             // PenGestures): run it through the editor so whichever surface is up toggles the eraser.
             LaunchedEffect(ed) {
                 com.xnotes.platform.PenGestures.doubleTaps.collect { ed.onPenDoubleTap() }
             }
-            LaunchedEffect(ed.palette.desk, ed.palette.isDark) { tintSystemBars(ed.palette.desk.toComposeColor().toArgb(), light = !ed.palette.isDark) }
+            LaunchedEffect(ed.palette.accent, ed.palette.desk, ed.palette.isDark) {
+                val status = ed.palette.accent.toComposeColor()
+                tintSystemBars(status.toArgb(), ed.palette.desk.toComposeColor().toArgb(), status.luminance() > .5f, !ed.palette.isDark)
+            }
             var ready by remember { mutableStateOf(false) }
             // The Classic icon launches on its glitch loader instead of holding the system splash.
             val glitch = remember { com.xnotes.platform.AppIcons.shows(context, com.xnotes.platform.AppIcon.CLASSIC) }
@@ -230,6 +236,8 @@ class EditorActivity : ComponentActivity() {
                             )
                             SideEffect { launched = true }
                         }
+                        // Android 15+ draws edge-to-edge: paint behind the actual status-bar inset.
+                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(ed.palette.accent.toComposeColor()))
                         if (glitch) {
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !ready,
@@ -265,77 +273,29 @@ class EditorActivity : ComponentActivity() {
     private val eyedropperTouch by lazy { com.xnotes.ui.EyedropperTouch(window) }
     private val superTouch: (MotionEvent) -> Boolean = { super.dispatchTouchEvent(it) }
 
-    // A pen double tap anywhere on the note toggles a tool (see Editor.onPenDoubleTap). It stands in
-    // for the barrel gesture an OPPO Pencil keeps to apps it has signed with. The taps still draw —
-    // they reach the canvas unconsumed, so a single tap stays a dot — and once the pair is known the
-    // ink both of them left is taken back, which is why the undo stack's top is noted on the way in.
-    private var tapActive = false
-    private var tapMark: Any? = null
-    private var tapDownAt = 0L
-    private var tapDownX = 0f
-    private var tapDownY = 0f
-    private var tapMoved = false
-    private var lastTapAt = 0L
-    private var lastTapMark: Any? = null
-    private val tapSlopPx by lazy { TAP_SLOP_DP * resources.displayMetrics.density }
+    private val penTapPair by lazy { com.xnotes.canvas.PenTapPair(resources.displayMetrics.density) }
 
-    private companion object {
-        /** How far a tap may wander, in dp, and how long it and the gap to its pair may take. */
-        const val TAP_SLOP_DP = 24f
-        const val TAP_MS = 260L
-        const val DOUBLE_GAP_MS = 420L
-    }
-
-    /** Follow the pen's taps for a double, and run the toggle when one lands. Never consumes. */
     private fun trackDoubleTap(ev: MotionEvent) {
         val ed = editor?.active ?: return
+        penTapPair.longInterval = ed.preferences.penTipTapInterval == "long"
+        val canvas: android.view.View = if (ed.canvasOpen) ed.infinite.view else ed.view
+        val bounds = android.graphics.Rect()
+        val eligible = ed.preferences.penTipDoubleTap && ed.noteOpen && !ed.tabs.home && (ed.canvasOpen || !ed.readOnly) && ed.penTapTool() != null &&
+            ev.pointerCount == 1 && ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS &&
+            canvas.getGlobalVisibleRect(bounds) && bounds.contains(ev.rawX.toInt(),ev.rawY.toInt())
+        if (!eligible) { penTapPair.cancel(); return }
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                // The pen only: a finger's double tap would also land on the toolbar, where two
-                // quick taps on undo are a thing people do, and only the pen leaves ink behind.
-                if (ev.pointerCount != 1 || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
-                    tapActive = false
-                    lastTapAt = 0
-                    return
-                }
-                tapActive = true
-                tapDownAt = ev.eventTime
-                tapDownX = ev.x
-                tapDownY = ev.y
-                tapMoved = false
-                tapMark = ed.undoMark()
-            }
-
+            MotionEvent.ACTION_DOWN -> penTapPair.down(ed.penTapOwner(),ed.penTapTool()!!,ev.eventTime,ev.rawX.toDouble(),ev.rawY.toDouble(),ed.penTapMark(),ed.penTapRedoCheckpoint())
             MotionEvent.ACTION_MOVE -> {
-                if (tapActive && (kotlin.math.abs(ev.x - tapDownX) > tapSlopPx || kotlin.math.abs(ev.y - tapDownY) > tapSlopPx)) {
-                    tapMoved = true
-                }
+                for (h in 0 until ev.historySize) penTapPair.move((ev.getHistoricalX(h)+ev.rawX-ev.x).toDouble(),(ev.getHistoricalY(h)+ev.rawY-ev.y).toDouble())
+                penTapPair.move(ev.rawX.toDouble(),ev.rawY.toDouble())
             }
-
             MotionEvent.ACTION_UP -> {
-                if (!tapActive) return
-                tapActive = false
-                val mark = tapMark
-                // Too slow or wandered: not a tap, and the pair starts over.
-                if (tapMoved || ev.eventTime - tapDownAt > TAP_MS) {
-                    lastTapAt = 0
-                    return
-                }
-                val first = lastTapAt
-                if (first != 0L && ev.eventTime - first <= DOUBLE_GAP_MS) {
-                    lastTapAt = 0
-                    ed.onPenDoubleTap()
-                    ed.undoTo(lastTapMark, 2) // the two dots, and only those
-                } else {
-                    lastTapAt = ev.eventTime
-                    lastTapMark = mark
-                }
+                val delivered = if (ed.canvasOpen) ed.infinite.view.lastPenInputTime else ed.view.lastPenInputTime
+                if (delivered != ev.eventTime) penTapPair.cancel()
+                else penTapPair.up(ev.eventTime,ev.rawX.toDouble(),ev.rawY.toDouble(),ed.penTapMark())?.let(ed::finishPenTap)
             }
-
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
-                tapActive = false
-                lastTapAt = 0
-            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> penTapPair.cancel()
         }
     }
 
@@ -345,15 +305,20 @@ class EditorActivity : ComponentActivity() {
     // here, the last point they are intact, and dispatch normally. A no-op on every other device.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         StylusButtonLatch.clicks.onTouch(ev) // a side-button press with the pen tip down is a hold, never a click
-        trackDoubleTap(ev) // the pen's own double tap, which the canvas never sees as one
+        if (ev.actionMasked != MotionEvent.ACTION_UP) trackDoubleTap(ev)
         val standard = standardPenAction(ev.actionMasked)
         if (standard < 0 || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
-            return eyedropperTouch.dispatch(ev, superTouch)
+            val result = eyedropperTouch.dispatch(ev, superTouch)
+            if (ev.actionMasked == MotionEvent.ACTION_UP) trackDoubleTap(ev)
+            return result
         }
         val rewritten = MotionEvent.obtain(ev)
         rewritten.action = standard
         try {
-            return eyedropperTouch.dispatch(rewritten, superTouch)
+            if (standard != MotionEvent.ACTION_UP) trackDoubleTap(rewritten)
+            val result = eyedropperTouch.dispatch(rewritten, superTouch)
+            if (standard == MotionEvent.ACTION_UP) trackDoubleTap(rewritten)
+            return result
         } finally {
             rewritten.recycle()
         }
@@ -367,7 +332,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     // The PDF or markdown uri carried by an inbound VIEW ("Open with") or SEND ("Share") intent, else null.
-    private fun importUri(intent: Intent?): Uri? = when (intent?.action) {
+    private fun importUri(intent: Intent?): Uri? = if (!com.xnotes.platform.FileAccess.externalAllowed(this)) null else when (intent?.action) {
         // Only the import filters take VIEW, but a task started by another build's filters keeps its intent.
         Intent.ACTION_VIEW -> intent.data?.takeIf { (intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()) in IMPORT_TYPES }
         Intent.ACTION_SEND ->
@@ -387,7 +352,7 @@ class EditorActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) StylusButtonLatch.releaseKey() // a held pen key's key-up may not come back to this window
-        if (hasFocus && editor?.fullscreen == true) applyFullscreen(true) // re-hide transient bars after they swipe in
+        if (hasFocus) editor?.let { applyFullscreen(it.fullscreen) } // re-hide transient bars after they swipe in
     }
 
     override fun onPause() {
@@ -429,14 +394,15 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The status and navigation bars in the theme's desk colour, which Android 15 and later already show behind them. */
-    private fun tintSystemBars(color: Int, light: Boolean) {
+    private fun tintSystemBars(statusColor: Int, navigationColor: Int, statusLight: Boolean, navigationLight: Boolean) {
         @Suppress("DEPRECATION")
-        window.statusBarColor = color
+        window.statusBarColor = statusColor
         @Suppress("DEPRECATION")
-        window.navigationBarColor = color
+        window.navigationBarColor = navigationColor
+        if (Build.VERSION.SDK_INT >= 29) window.isStatusBarContrastEnforced = false
         WindowInsetsControllerCompat(window, window.decorView).run {
-            isAppearanceLightStatusBars = light
-            isAppearanceLightNavigationBars = light
+            isAppearanceLightStatusBars = statusLight
+            isAppearanceLightNavigationBars = navigationLight
         }
     }
 
@@ -447,7 +413,12 @@ class EditorActivity : ComponentActivity() {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.show(WindowInsetsCompat.Type.navigationBars())
+            if (editor?.preferences?.showStatusBar != false) controller.show(WindowInsetsCompat.Type.statusBars())
+            else {
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
     }
 }
@@ -502,6 +473,11 @@ private fun EditorScreen(
     var pendingExportPages by remember { mutableStateOf<PendingPages?>(null) }
     val scope = rememberCoroutineScope()
     val resolver = context.contentResolver
+    fun <I> launchExternal(launcher: androidx.activity.result.ActivityResultLauncher<I>, input: I) {
+        if (com.xnotes.platform.FileAccess.externalAllowed(context)) launcher.launch(input)
+        else editor.message = context.getString(R.string.file_access_blocked)
+    }
+
     val rwFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     // Which pane a "Save as" writes: the focused one at the moment the picker opened.
@@ -509,6 +485,8 @@ private fun EditorScreen(
     val createLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         uri?.let {
             runCatching { resolver.takePersistableUriPermission(it, rwFlags) }
             val name = displayNameOf(resolver, it)
@@ -522,6 +500,8 @@ private fun EditorScreen(
     val createPdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         uri?.let {
             runCatching { resolver.takePersistableUriPermission(it, rwFlags) }
             savePane.savePdfAs(it.toString(), displayNameOf(resolver, it)) { ok ->
@@ -537,6 +517,8 @@ private fun EditorScreen(
     // Many skips naming altogether (each note takes its source file's name) and the explorer imports
     // them one at a time, so the picked list never becomes a list of open PDFs.
     val importPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         fun stemOf(u: android.net.Uri) = com.xnotes.core.util.Paths.stem(displayNameOf(resolver, u) ?: "Document")
         when {
             uris.isEmpty() -> Unit
@@ -554,6 +536,8 @@ private fun EditorScreen(
     val savePdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val temp = pendingExportTemp; pendingExportTemp = null
         if (temp != null) {
             if (uri != null) {
@@ -590,6 +574,8 @@ private fun EditorScreen(
     val saveCopyLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val src = pendingSaveCopyUri; pendingSaveCopyUri = null
         if (uri != null && src != null) {
             runCatching { resolver.openOutputStream(uri)?.use { o -> editor.copyFileTo(src, o) } }
@@ -601,6 +587,8 @@ private fun EditorScreen(
     val savePageImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("image/png"),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingExportPages; pendingExportPages = null
         val index = pending?.pages?.firstOrNull()
         if (uri != null && pending != null && index != null) {
@@ -618,6 +606,8 @@ private fun EditorScreen(
     val savePagesImagesTreeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingExportPages; pendingExportPages = null
         if (treeUri != null && pending != null && pending.pages.isNotEmpty()) {
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -642,10 +632,18 @@ private fun EditorScreen(
     }
 
     val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingInsert; pendingInsert = null
         if (uri != null && pending != null) {
+            if (pending.editor.state.document !== pending.document || pending.editor.preferences.imageAccess == "none") return@rememberLauncherForActivityResult
             runCatching {
-                resolver.openInputStream(uri)?.use { s -> pending.editor.insertImageAt(s.readBytes(), pending.at) }
+                resolver.openInputStream(uri)?.use { stream ->
+                    val bytes = stream.readBytes()
+                    if (pending.editor.state.document !== pending.document || pending.editor.preferences.imageAccess == "none") return@use
+                    pending.after?.let { pending.editor.addTemplatedPage(it, null) }
+                    pending.editor.insertImageAt(bytes, pending.at)
+                }
             }.onFailure { editor.message = context.getString(R.string.err_read_image) }
         }
     }
@@ -692,6 +690,8 @@ private fun EditorScreen(
     // A recording saved out of the note: its file copied as it is, off the main thread.
     var pendingSaveAudio by remember { mutableStateOf<Pair<Editor, com.xnotes.core.model.AudioItem>?>(null) }
     val saveAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingSaveAudio
         pendingSaveAudio = null
         if (uri == null || pending == null) return@rememberLauncherForActivityResult
@@ -708,6 +708,8 @@ private fun EditorScreen(
     // An audio file to attach, for the pane that asked; the editor copies it off the main thread.
     var pendingAudioPane by remember { mutableStateOf<Editor?>(null) }
     val attachAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pane = pendingAudioPane
         pendingAudioPane = null
         if (uri != null && pane != null) pane.attachAudio(uri)
@@ -715,12 +717,16 @@ private fun EditorScreen(
 
     // A PDF picked from a page's menu in the side panel; its pages go in right after that page.
     val insertPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingPdfInsert; pendingPdfInsert = null
         if (uri != null && pending != null) scope.launch { pending.editor.insertPdfAfter(pending.after, uri.toString()) }
     }
 
     // Images picked for the sticker library (multi-select), stored on disk by the editor.
     val addStickersLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         uris.forEach { uri ->
             runCatching { resolver.openInputStream(uri)?.use { s -> editor.addSticker(s.readBytes()) } }
                 .onFailure { editor.message = context.getString(R.string.err_read_image) }
@@ -729,6 +735,8 @@ private fun EditorScreen(
 
     // A user Helix code theme (.toml), parsed + stored by the editor.
     val importCodeThemeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri != null) {
             runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }
                 .getOrNull()
@@ -739,17 +747,23 @@ private fun EditorScreen(
 
     // A user page template (.xtemplate, plain or packaged), checked and stored in the template library.
     val importTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri != null) editor.importTemplate(uri)
     }
 
     // A picture made into a one-image cover or page template, whichever the New note screen asked for.
     var pendingTemplateKind by remember { mutableStateOf(com.xnotes.core.template.TemplateKind.PAGE) }
     val templateFromImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri != null) editor.templateFromImage(uri, pendingTemplateKind)
     }
 
     // A user font (.ttf/.otf), stored + registered by the editor.
     val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri != null) {
             runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }
                 .getOrNull()
@@ -760,6 +774,8 @@ private fun EditorScreen(
 
     // Grant a folder for the in-app explorer (a one-time system folder picker).
     val pickRootLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         uri?.let {
             runCatching { resolver.takePersistableUriPermission(it, rwFlags) }
             editor.updateBrowseRoot(it.toString())
@@ -769,7 +785,7 @@ private fun EditorScreen(
     /** Open the "Save as" picker for [target], remembering which pane its result belongs to. */
     fun launchSaveAs(target: Editor) {
         savePane = target
-        if (target.openIsPdf) createPdfLauncher.launch("${target.title}.pdf") else createLauncher.launch("${target.title}.xnote")
+        if (target.openIsPdf) launchExternal(createPdfLauncher, "${target.title}.pdf") else launchExternal(createLauncher, "${target.title}.xnote")
     }
 
     fun saveOrPrompt() {
@@ -803,6 +819,8 @@ private fun EditorScreen(
 
     // A settings backup written where the user picks, or read and held for the go-ahead to apply it.
     val exportSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -813,6 +831,8 @@ private fun EditorScreen(
     }
     var pendingBackup by remember { mutableStateOf<Editor.SettingsBackup?>(null) }
     val importSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val backup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -823,26 +843,30 @@ private fun EditorScreen(
     }
 
     // A photo the camera app is taking, into a cache file handed to it, for the pane that asked.
-    var pendingPhoto by remember { mutableStateOf<Pair<Editor, java.io.File>?>(null) }
+    var pendingPhoto by remember { mutableStateOf<Triple<Editor, java.io.File, PendingInsert?>?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val (pane, file) = pendingPhoto ?: return@rememberLauncherForActivityResult
+        val (pane, file, placement) = pendingPhoto ?: return@rememberLauncherForActivityResult
         pendingPhoto = null
         scope.launch {
             val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 (if (taken) runCatching { file.readBytes() }.getOrNull() else null).also { file.delete() }
             }
             if (bytes == null || bytes.isEmpty()) return@launch
+            if (!pane.preferences.cameraAccess) return@launch
+            if (placement != null && pane.state.document !== placement.document) return@launch
+            placement?.after?.let { pane.addTemplatedPage(it, null) }
             if (pane.canvasOpen) pane.infinite.insertImage(bytes) else pane.insertImageAt(bytes, null)
         }
     }
 
-    fun takePhoto(pane: Editor) {
+    fun takePhotoApproved(pane: Editor, after: Int? = null) {
+        if (!pane.preferences.cameraAccess) { pane.message = "相机访问已关闭，可在偏好设置中允许"; return }
         val file = runCatching {
             val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
             java.io.File(dir, "photo-${System.currentTimeMillis()}.jpg")
         }.getOrNull() ?: return
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        pendingPhoto = pane to file
+        pendingPhoto = Triple(pane, file, after?.let { PendingInsert(pane, null, it) })
         try {
             takePhotoLauncher.launch(uri)
         } catch (_: android.content.ActivityNotFoundException) {
@@ -851,11 +875,26 @@ private fun EditorScreen(
         }
     }
 
+    var cameraRequest by remember { mutableStateOf<Pair<Editor, Int?>?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val request = cameraRequest; cameraRequest = null
+        if (granted && request != null) takePhotoApproved(request.first, request.second)
+        else editor.message = "未授予相机权限，可在系统设置中允许"
+    }
+    fun takePhoto(pane: Editor, after: Int? = null) {
+        if (!pane.preferences.cameraAccess) { pane.message = "相机访问已关闭，可在偏好设置中允许"; return }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhotoApproved(pane, after)
+        else { cameraRequest = pane to after; cameraPermission.launch(android.Manifest.permission.CAMERA) }
+    }
+
     // An image picked for the infinite canvas: read the bytes and hand them straight over.
     val insertCanvasImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
+        if (!com.xnotes.platform.FileAccess.externalAllowed(context)) return@rememberLauncherForActivityResult
+
         val pending = pendingCanvasInsert; pendingCanvasInsert = null
+        if (pending?.editor?.preferences?.imageAccess == "none") return@rememberLauncherForActivityResult
         if (uri == null || pending == null) return@rememberLauncherForActivityResult
         scope.launch {
             val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -959,7 +998,7 @@ private fun EditorScreen(
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.share_named, stem)))
+        com.xnotes.platform.ExportSharesheet.open(context, send, context.getString(R.string.share_named, stem))
     }
 
     /**
@@ -1095,7 +1134,7 @@ private fun EditorScreen(
                 }
             }.getOrNull()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                if (intent != null) context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_named, stem))) else editor.message = context.getString(R.string.err_share_pages)
+                if (intent != null) com.xnotes.platform.ExportSharesheet.open(context, intent, context.getString(R.string.share_named, stem)) else editor.message = context.getString(R.string.err_share_pages)
             }
         }
     }
@@ -1104,15 +1143,15 @@ private fun EditorScreen(
         if (pages.isEmpty()) return
         runPdfExport(from.title, shareDir = false,
             render = { o, prog, cancel -> from.exportPagesToPdf(pages, o, prog, cancel) },
-            onReady = { temp -> pendingExportTemp = temp; savePdfLauncher.launch("${from.title}.pdf") })
+            onReady = { temp -> pendingExportTemp = temp; launchExternal(savePdfLauncher, "${from.title}.pdf") })
     }
 
     // One page -> a single PNG (CreateDocument); several -> a folder the user picks (one PNG per page).
     fun savePagesAsImages(from: Editor, pages: List<Int>) {
         if (pages.isEmpty()) return
         pendingExportPages = PendingPages(from, pages)
-        if (pages.size == 1) savePageImageLauncher.launch("%s-p%02d.png".format(from.title, pages[0] + 1))
-        else savePagesImagesTreeLauncher.launch(null)
+        if (pages.size == 1) launchExternal(savePageImageLauncher, "%s-p%02d.png".format(from.title, pages[0] + 1))
+        else launchExternal(savePagesImagesTreeLauncher, null)
     }
 
     // Every shortcut acts on the focused pane, so the same KeyActions serve both of them.
@@ -1126,7 +1165,7 @@ private fun EditorScreen(
                 val from = editor.active
                 runPdfExport(from.title, shareDir = false,
                     render = { o, prog, cancel -> from.exportPdf(o, prog, cancel) },
-                    onReady = { temp -> pendingExportTemp = temp; savePdfLauncher.launch("${from.title}.pdf") })
+                    onReady = { temp -> pendingExportTemp = temp; launchExternal(savePdfLauncher, "${from.title}.pdf") })
             },
             preferences = { backstageView = com.xnotes.ui.BackstageView.PREFERENCES; goHome() },
             fullscreen = onToggleFullscreen,
@@ -1153,7 +1192,12 @@ private fun EditorScreen(
     // note autosaves. A markdown file becomes a new note whose text it is.
     LaunchedEffect(importUri) {
         val src = importUri ?: return@LaunchedEffect
-        onImportConsumed() // consume once; the body has no suspend point so it runs to completion
+        onImportConsumed()
+        if (!com.xnotes.platform.FileAccess.allowed(context, src.toString())) {
+            editor.message = context.getString(R.string.file_access_blocked)
+            return@LaunchedEffect
+        }
+        // consume once; the body has no suspend point so it runs to completion
         val name = displayNameOf(resolver, src)
         val markdown = runCatching { resolver.getType(src) }.getOrNull() in MARKDOWN_TYPES ||
             name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS
@@ -1182,15 +1226,15 @@ private fun EditorScreen(
                 view = backstageView,
                 onSelectView = { backstageView = it },
                 onExitApp = { if (!tabs.leaveHome()) (context as? android.app.Activity)?.finish() },
-                onImportCodeTheme = { importCodeThemeLauncher.launch(arrayOf("*/*")) },
-                onImportFont = { importFontLauncher.launch(arrayOf("*/*")) },
+                onImportCodeTheme = { launchExternal(importCodeThemeLauncher, arrayOf("*/*")) },
+                onImportFont = { launchExternal(importFontLauncher, arrayOf("*/*")) },
                 onBackup = { export ->
-                    if (export) exportSettingsLauncher.launch("xnotes-settings-${java.time.LocalDate.now()}.zip")
-                    else importSettingsLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                    if (export) launchExternal(exportSettingsLauncher, "xnotes-settings-${java.time.LocalDate.now()}.zip")
+                    else launchExternal(importSettingsLauncher, arrayOf("application/zip", "application/octet-stream"))
                 },
-                onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                onImportPdf = { launchExternal(importPdfLauncher, arrayOf("application/pdf")) },
                 onOpenFile = { uri -> openTreeFile(uri) },
-                onPickRoot = { pickRootLauncher.launch(null) },
+                onPickRoot = { launchExternal(pickRootLauncher, null) },
                 // A PDF is shared as the file it is; only a note or a canvas has a second form to offer.
                 onShareFile = { uri ->
                     if (kindOf(uri) == com.xnotes.core.util.DocumentKind.PDF) {
@@ -1200,11 +1244,11 @@ private fun EditorScreen(
                         showShareChooser = true
                     }
                 },
-                onSaveCopyFile = { uri -> pendingSaveCopyUri = uri; saveCopyLauncher.launch("${stemOf(uri)}${kindOf(uri).suffix}") },
+                onSaveCopyFile = { uri -> pendingSaveCopyUri = uri; launchExternal(saveCopyLauncher, "${stemOf(uri)}${kindOf(uri).suffix}") },
                 onExportFilePdf = { uri ->
                     runPdfExport(stemOf(uri), shareDir = false, counting = countingOf(uri),
                         render = { o, prog, cancel -> editor.exportFileToPdf(uri, o, prog, cancel) },
-                        onReady = { temp -> pendingExportTemp = temp; savePdfLauncher.launch("${stemOf(uri)}.pdf") })
+                        onReady = { temp -> pendingExportTemp = temp; launchExternal(savePdfLauncher, "${stemOf(uri)}.pdf") })
                 },
                 onOpenSplit = { first, second -> guardedAll { openSplit(first, second) } },
                 onShareFiles = { uris -> shareFiles(uris) },
@@ -1219,13 +1263,13 @@ private fun EditorScreen(
                 onExportPdfs = { picked, name, onStarted ->
                     pendingPdfs = PendingPdfs(picked, onStarted)
                     val lone = com.xnotes.ui.lonePdf(picked)
-                    if (lone != null) exportPdfLauncher.launch("${com.xnotes.core.util.DocumentKind.stripSuffix(lone.name)}.pdf")
-                    else exportZipLauncher.launch("$name.zip")
+                    if (lone != null) launchExternal(exportPdfLauncher, "${com.xnotes.core.util.DocumentKind.stripSuffix(lone.name)}.pdf")
+                    else launchExternal(exportZipLauncher, "$name.zip")
                 },
-                onImportTemplate = { importTemplateLauncher.launch(arrayOf("*/*")) },
+                onImportTemplate = { launchExternal(importTemplateLauncher, arrayOf("*/*")) },
                 onTemplateFromImage = { kind ->
                     pendingTemplateKind = kind
-                    templateFromImageLauncher.launch(arrayOf("image/*"))
+                    launchExternal(templateFromImageLauncher, arrayOf("image/*"))
                 },
             )
 
@@ -1257,12 +1301,16 @@ private fun EditorScreen(
                     else guarded(pane) { tabs.tabIn(pane)?.let { tabs.close(listOf(it.id)) } }
                 },
                 onInsertImage = { pane, at ->
+                    if (pane.preferences.imageAccess == "none") { pane.message = "图像访问已关闭" } else {
                     pendingInsert = PendingInsert(pane, at)
-                    insertImageLauncher.launch(arrayOf("image/*"))
+                    launchExternal(insertImageLauncher, arrayOf("image/*"))
+                    }
                 },
                 onInsertCanvasImage = { pane, at ->
+                    if (pane.preferences.imageAccess == "none") { pane.message = "图像访问已关闭" } else {
                     pendingCanvasInsert = PendingInsert(pane, at)
-                    insertCanvasImageLauncher.launch(arrayOf("image/*"))
+                    launchExternal(insertCanvasImageLauncher, arrayOf("image/*"))
+                    }
                 },
                 onTakePhoto = { pane -> takePhoto(pane) },
                 onShareImage = { file ->
@@ -1270,14 +1318,14 @@ private fun EditorScreen(
                         .onFailure { editor.message = context.getString(R.string.err_share_image) }
                 },
                 onOpenFile = { _, uri -> openTreeFile(uri) },
-                onAddStickers = { addStickersLauncher.launch(arrayOf("image/*")) },
+                onAddStickers = { launchExternal(addStickersLauncher, arrayOf("image/*")) },
                 onInsertAudio = { pane ->
                     pendingAudioPane = pane
-                    attachAudioLauncher.launch(arrayOf("audio/*", "application/ogg"))
+                    launchExternal(attachAudioLauncher, arrayOf("audio/*", "application/ogg"))
                 },
                 onSaveAudio = { pane, item ->
                     pendingSaveAudio = pane to item
-                    saveAudioLauncher.launch(audioFileName(item))
+                    launchExternal(saveAudioLauncher, audioFileName(item))
                 },
                 onShareAudio = { pane, item ->
                     scope.launch {
@@ -1314,17 +1362,17 @@ private fun EditorScreen(
                         recordPermissions.launch(wanted.toTypedArray())
                     }
                 },
-                onImportTemplate = { importTemplateLauncher.launch(arrayOf("*/*")) },
+                onImportTemplate = { launchExternal(importTemplateLauncher, arrayOf("*/*")) },
                 onTemplateFromImage = { kind ->
                     pendingTemplateKind = kind
-                    templateFromImageLauncher.launch(arrayOf("image/*"))
+                    launchExternal(templateFromImageLauncher, arrayOf("image/*"))
                 },
                 onSharePages = { pane, pages, asPdf -> sharePages(pane, pages, asPdf) },
                 onSavePagesAsPdf = { pane, pages -> savePagesAsPdf(pane, pages) },
                 onSavePagesAsImages = { pane, pages -> savePagesAsImages(pane, pages) },
                 onInsertPdf = { pane, after ->
                     pendingPdfInsert = PendingPdfInsert(pane, after)
-                    insertPdfLauncher.launch(arrayOf("application/pdf"))
+                    launchExternal(insertPdfLauncher, arrayOf("application/pdf"))
                 },
             )
             if (!tabs.home && (editor.noteOpen || editor.secondary?.noteOpen == true)) {
@@ -1336,6 +1384,25 @@ private fun EditorScreen(
                 }
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
+                        val focusedDocument = editor.active
+                        key(focusedDocument, focusedDocument.currentUri, focusedDocument.canvasOpen) {
+                            com.xnotes.ui.DocumentToolbar(
+                                focusedDocument,
+                                onHome = actions.onOpenBackstage,
+                                onImage = { after ->
+                                    if (focusedDocument.preferences.imageAccess == "none") focusedDocument.message = "图像访问已关闭，可在偏好设置中允许"
+                                    else { pendingInsert = PendingInsert(focusedDocument, null, after); launchExternal(insertImageLauncher, arrayOf("image/*")) }
+                                },
+                                onPhoto = { after -> takePhoto(focusedDocument, after) },
+                                onImport = { after -> actions.onInsertPdf(focusedDocument, after) },
+                                onShare = { pages, pdf -> actions.onSharePages(focusedDocument, pages, pdf) },
+                                onSavePdf = { pages -> actions.onSavePagesAsPdf(focusedDocument, pages) },
+                                onSaveImages = { pages -> actions.onSavePagesAsImages(focusedDocument, pages) },
+                                fullscreen = fullscreen,
+                                onFullscreen = actions.onToggleFullscreen,
+                                onImportTemplate = actions.onImportTemplate,
+                            )
+                        }
                         if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             CompositionLocalProvider(
@@ -1510,7 +1577,9 @@ private fun EditorScreen(
 private class GuardRequest(val editor: Editor, val action: () -> Unit)
 
 /** A picked image on its way into [editor], at [at] when a long-press chose the spot. */
-private class PendingInsert(val editor: Editor, val at: com.xnotes.core.geometry.Pt?)
+private class PendingInsert(val editor: Editor, val at: com.xnotes.core.geometry.Pt?, val after: Int? = null) {
+    val document = editor.state.document
+}
 
 /** Side-panel pages of [editor] waiting on a SAF "Save as" destination. */
 private class PendingPages(val editor: Editor, val pages: List<Int>)
@@ -1738,7 +1807,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions) {
                 },
                 reading = reading,
                 onPlace = editor::placeToolbar,
-                modifier = Modifier.padding(top = FOCUS_LINE),
+                modifier = Modifier,
             )
             com.xnotes.ui.glass.GlassMenuLayer(sharedMenus)
         }
@@ -1835,15 +1904,6 @@ private fun EditorPane(
                 },
         ) {
             val onClose = if (closable) ({ actions.onClosePane(editor) }) else null
-            // In a split, a hairline over the toolbar marks the pane the pen and the keyboard are in.
-            if (closable) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(FOCUS_LINE)
-                        .background((if (focused) palette.accent else palette.border).toComposeColor()),
-                )
-            }
             val bar: @Composable () -> Unit = { PaneBar(editor, actions, closable) }
             if (editor.canvasOpen) {
                 val canvas = editor.infinite
@@ -1990,18 +2050,18 @@ private fun SplitDivider(
     // Read inside the long-lived drag gesture, which does not restart as the ratio moves.
     val ratioNow = rememberUpdatedState(ratio)
     val onRatioNow = rememberUpdatedState(onRatio)
-    var dragged by remember { mutableStateOf(0f) }
+    val snapDensity = LocalDensity.current.density
+    val snap = remember(snapDensity) { com.xnotes.core.util.SplitSnap(snapDensity) }
     Box(
         modifier = modifier
             .pointerInput(sideBySide, extentPx) {
                 detectDragGestures(
-                    onDragStart = { dragged = ratioNow.value },
+                    onDragStart = { snap.start(ratioNow.value, android.os.SystemClock.uptimeMillis()) },
                     onDrag = { change, drag ->
                         change.consume()
                         if (extentPx <= 0f) return@detectDragGestures
                         val along = if (sideBySide) drag.x else drag.y
-                        dragged = (dragged + along / extentPx).coerceIn(MIN_PANE_RATIO, 1f - MIN_PANE_RATIO)
-                        onRatioNow.value(dragged)
+                        onRatioNow.value(snap.drag(along, extentPx, change.uptimeMillis))
                     },
                 )
             }

@@ -84,7 +84,8 @@ internal fun ToolMenu(
         properties = PopupProperties(focusable = focusable),
         shape = MaterialTheme.shapes.large,
         containerColor = panelColors().sheet,
-        inWindow = true,
+        // Native popup routing keeps tool controls isolated from canvas touch interception.
+        inWindow = false,
     ) {
         // Sized text keeps material's 24sp line otherwise, which the fixed rows clip.
         ProvideTextStyle(LocalTextStyle.current.copy(lineHeight = 1.3.em)) {

@@ -89,7 +89,6 @@ class InfiniteCanvasView @JvmOverloads constructor(
     var onTwoFingerTap: (() -> Unit)? = null
 
     /** Clean three-finger tap, for the configurable gesture, as on the paged canvas. */
-    var onThreeFingerTap: (() -> Unit)? = null
 
     /** Non-null when a shader would not build; the host shows a message instead of a black view. */
     val failure: String? get() = glRenderer.failure
@@ -257,20 +256,23 @@ class InfiniteCanvasView @JvmOverloads constructor(
         )
     }
 
+    var lastPenInputTime: Long = -1L
+        private set
+
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
+        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) lastPenInputTime = event.eventTime
         return input?.invoke(event) ?: super.onTouchEvent(event)
     }
 
-    private val fingerTaps = com.xnotes.canvas.MultiFingerTap()
+    private val fingerTaps = com.xnotes.canvas.MultiFingerTap(resources.displayMetrics.density)
 
-    /** Fire the configured two/three-finger tap, cancelling the pinch it began; true when consumed. */
+    /** Fire the configured two-finger tap, cancelling the pinch it began; true when consumed. */
     private fun trackMultiFingerTap(e: MotionEvent): Boolean {
         val cb = when (fingerTaps.tapEndedBy(e)) {
             2 -> onTwoFingerTap
-            3 -> onThreeFingerTap
             else -> null
         } ?: return false
         cancelInteraction(e)

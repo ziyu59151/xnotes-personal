@@ -32,6 +32,8 @@ data class Preferences(
     val defaultTemplate: String = "color", // "color" | "pdf"
     val defaultPageSize: PageSize = PageSize.A4,
     /** Filename template for new notes; see [com.xnotes.core.util.NameTemplate]. */
+    val fileAccess: String = "selected", // none | selected | all (requires an independent Android grant)
+    val quickCreateKind: String = "note", // note | canvas
     val newNoteNameTemplate: String = NameTemplate.DEFAULT,
     val defaultPageOrientation: Orientation = Orientation.PORTRAIT,
     /** Width of a [PageSize.CUSTOM] page, in millimetres. Ignored by every named size. */
@@ -51,7 +53,10 @@ data class Preferences(
     /** Whether the side-button tool also activates during hover (no contact needed); eraser/pan only. */
     val penButtonHover: Boolean = false,
     /** Action mapped to a clean two-finger tap; "none" (default) disables it. */
-    val twoFingerTap: String = "none",
+    val pageRotationTurns: Int = 1,
+    val penTipDoubleTap: Boolean = true,
+    val penTipTapInterval: String = "short",
+    val twoFingerTap: String = "undo",
     /** Action mapped to a clean three-finger tap; "none" (default) disables it. */
     val threeFingerTap: String = "none",
     /** Action mapped to a clean four-finger tap; the debug menu unless changed. */
@@ -88,8 +93,11 @@ data class Preferences(
     val disableFrontBuffering: Boolean = false,
     /** Open in fullscreen; null ⇒ auto (on unless the display has a camera cutout). */
     val startFullscreen: Boolean? = null,
+    val showStatusBar: Boolean = true,
     /** Open every file in a tab of its own; off unless turned on. */
-    val openInTabs: Boolean = false,
+    val imageAccess: String = "selected",
+    val cameraAccess: Boolean = true,
+    val openInTabs: Boolean = true,
     /** Hold the screen awake while a note or canvas is open. */
     val keepScreenOn: Boolean = false,
     /** A flick keeps the page gliding after the finger lifts. */
@@ -150,6 +158,8 @@ data class Preferences(
         .put("default_template", defaultTemplate)
         .put("default_page_size", defaultPageSize.displayName)
         .put("new_note_name_template", newNoteNameTemplate)
+        .put("file_access", fileAccess)
+        .put("quick_create_kind", quickCreateKind)
         .put("default_page_orientation", defaultPageOrientation.toName())
         .put("custom_page_width_mm", customPageWidthMm)
         .put("custom_page_height_mm", customPageHeightMm)
@@ -159,6 +169,12 @@ data class Preferences(
         .put("pen_button_tool", penButtonTool)
         .put("pen_button_2_tool", penButton2Tool)
         .put("pen_button_hover", penButtonHover)
+        .put("image_access", imageAccess)
+        .put("camera_access", cameraAccess)
+        .put("show_status_bar", showStatusBar)
+        .put("page_rotation_turns", pageRotationTurns)
+        .put("pen_tip_double_tap", penTipDoubleTap)
+        .put("pen_tip_tap_interval", penTipTapInterval)
         .put("two_finger_tap", twoFingerTap)
         .put("three_finger_tap", threeFingerTap)
         .put("four_finger_tap", fourFingerTap)
@@ -197,7 +213,7 @@ data class Preferences(
             if (liquidGlass) put("liquid_glass", true)
             if (glassIntensity != GLASS_DEFAULT) put("glass_intensity", glassIntensity)
             startFullscreen?.let { put("start_fullscreen", it) }
-            if (openInTabs) put("open_in_tabs", true)
+            put("open_in_tabs", openInTabs)
             if (keepScreenOn) put("keep_screen_on", true)
             if (!scrollMomentum) put("scroll_momentum", false)
             codeThemePath?.let { put("code_theme_path", it) }
@@ -301,6 +317,8 @@ data class Preferences(
                 pageTemplatePdf = if (o.isNull("page_template_pdf")) null else o.optString("page_template_pdf").ifEmpty { null },
                 defaultTemplate = template,
                 defaultPageSize = PageSize.fromName(o.optString("default_page_size", "A4")),
+                fileAccess = o.optString("file_access", "selected").takeIf { it in setOf("none", "selected", "all") } ?: "selected",
+                quickCreateKind = o.optString("quick_create_kind", "note").takeIf { it in setOf("note", "canvas") } ?: "note",
                 newNoteNameTemplate = o.optString("new_note_name_template", NameTemplate.DEFAULT)
                     .ifBlank { NameTemplate.DEFAULT },
                 defaultPageOrientation = Orientation.fromName(o.optString("default_page_orientation", "portrait")),
@@ -314,8 +332,13 @@ data class Preferences(
                 penButtonTool = o.optString("pen_button_tool", "eraser").ifEmpty { "eraser" },
                 penButton2Tool = o.optString("pen_button_2_tool", "pan").ifEmpty { "pan" },
                 penButtonHover = o.optBoolean("pen_button_hover", false),
-                twoFingerTap = tapAction("two_finger_tap"),
-                threeFingerTap = tapAction("three_finger_tap"),
+                imageAccess = o.optString("image_access", "selected").takeIf { it in setOf("none", "selected", "all") } ?: "selected",
+                cameraAccess = o.optBoolean("camera_access", true),
+                pageRotationTurns = o.optInt("page_rotation_turns", 1).takeIf { it in 1..3 } ?: 1,
+                penTipDoubleTap = o.optBoolean("pen_tip_double_tap", true),
+                penTipTapInterval = o.optString("pen_tip_tap_interval", "short").takeIf { it == "long" } ?: "short",
+                twoFingerTap = tapAction("two_finger_tap", "undo"),
+                threeFingerTap = tapAction("three_finger_tap", "none"),
                 fourFingerTap = tapAction("four_finger_tap", "debug"),
                 stylusDoubleTap = tapAction("stylus_double_tap"),
                 // Redmi's first button had its own setting before it became the first button's tap.
@@ -336,7 +359,8 @@ data class Preferences(
                 tabMemoryMb = o.optInt("tab_memory_mb", 0).let { if (it <= 0) 0 else it.coerceAtLeast(com.xnotes.core.tabs.TabBudget.MIN_MB) },
                 disableFrontBuffering = o.optBoolean("disable_front_buffering", false),
                 startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
-                openInTabs = o.optBoolean("open_in_tabs", false),
+                showStatusBar = o.optBoolean("show_status_bar", true),
+                openInTabs = o.optBoolean("open_in_tabs", true),
                 keepScreenOn = o.optBoolean("keep_screen_on", false),
                 scrollMomentum = o.optBoolean("scroll_momentum", true),
                 codeThemePath = o.optString("code_theme_path").ifEmpty { null },

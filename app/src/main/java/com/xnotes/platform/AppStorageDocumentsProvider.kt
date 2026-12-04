@@ -74,7 +74,9 @@ class AppStorageDocumentsProvider : DocumentsProvider() {
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
+        AppStoragePaths.validateName(displayName)
         val file = fileFor(documentId)
+        if (documentId == ROOT_DOC_ID) throw FileNotFoundException("Cannot rename root")
         val target = File(file.parentFile, displayName)
         if (target.exists()) throw FileNotFoundException("$displayName already exists")
         if (!file.renameTo(target)) throw FileNotFoundException("Couldn't rename $documentId")
@@ -100,7 +102,7 @@ class AppStorageDocumentsProvider : DocumentsProvider() {
     }
 
     private fun fileFor(documentId: String): File =
-        if (documentId == ROOT_DOC_ID) baseDir else File(baseDir, documentId.removePrefix("$ROOT_DOC_ID/"))
+        AppStoragePaths.resolve(baseDir, documentId)
 
     private fun docIdFor(file: File): String {
         if (file == baseDir) return ROOT_DOC_ID
@@ -129,6 +131,7 @@ class AppStorageDocumentsProvider : DocumentsProvider() {
 
     // A free name in [parent]: the given one, else "<stem> (N)<.ext>" (SAF's de-dupe convention).
     private fun freeChild(parent: File, name: String): File {
+        AppStoragePaths.validateName(name)
         var candidate = File(parent, name)
         if (!candidate.exists()) return candidate
         val dot = name.lastIndexOf('.')

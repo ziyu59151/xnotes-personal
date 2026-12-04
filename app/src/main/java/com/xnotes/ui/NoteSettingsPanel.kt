@@ -83,7 +83,7 @@ import kotlin.math.roundToInt
  * control their popups had.
  */
 
-private enum class NotePage(val depth: Int) { HOME(0), STYLES(1), MARGINS(1), VIEW(1), LIMITS(1), CUSTOMIZE(2), FILTERS(2) }
+internal enum class NotePage(val depth: Int) { HOME(0), STYLES(1), MARGINS(1), VIEW(1), LIMITS(1), CUSTOMIZE(2), FILTERS(2) }
 
 /** The gear and its panel; [onOpenChange] hears it open and shut, as the reading islands must to stay up meanwhile. */
 @Composable
@@ -112,7 +112,7 @@ internal fun NoteSettingsButton(
 }
 
 @Composable
-private fun NotePanel(
+internal fun NotePanel(
     editor: Editor,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,

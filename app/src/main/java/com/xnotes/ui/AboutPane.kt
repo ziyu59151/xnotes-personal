@@ -57,10 +57,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val REPO_URL = "https://github.com/shardulvs/xnotes-android"
-private const val SPONSOR_URL = "https://github.com/sponsors/shardulvs"
-private const val ISSUES_URL = "https://github.com/shardulvs/xnotes-android/issues/new"
-private const val FDROID_URL = "https://f-droid.org/en/packages/com.xnotes"
+private const val REPO_URL = "https://github.com/ziyu59151/xnotes-personal-releases"
+private const val UPSTREAM_URL = "https://github.com/shardulvs/xnotes-android"
+private const val ISSUES_URL = "$REPO_URL/issues/new"
 private const val LICENSE_URL = "https://github.com/shardulvs/xnotes-android/blob/master/LICENSE"
 private const val MIN_FILL_MS = 120L
 
@@ -127,14 +126,13 @@ fun AboutPane() {
             Text(stringResource(R.string.help_make_better), color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.height(14.dp))
 
-            // Three buttons, side by side; each fills with the selection container while pressed.
+            // Two feedback buttons, side by side; each fills with the selection container while pressed.
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AboutButton(XnotesIcons.bug, stringResource(R.string.report_bug)) { open(bugReportUrl(version)) }
                 AboutButton(XnotesIcons.idea, stringResource(R.string.request_feature)) { open(featureRequestUrl()) }
-                AboutButton(XnotesIcons.heart, stringResource(R.string.sponsor)) { open(SPONSOR_URL) }
             }
 
             Spacer(Modifier.height(26.dp))
@@ -147,12 +145,11 @@ fun AboutPane() {
                 Text(stringResource(R.string.star_on_github), color = palette.accent.toComposeColor(), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
 
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.mit_license), color = palette.textDim.toComposeColor(), fontSize = 11.sp, modifier = Modifier.clickable { open(LICENSE_URL) })
-                Text("   ·   ", color = palette.textDim.toComposeColor(), fontSize = 11.sp)
-                Text("F-Droid", color = palette.textDim.toComposeColor(), fontSize = 11.sp, modifier = Modifier.clickable { open(FDROID_URL) })
-            }
+            Spacer(Modifier.height(24.dp))
+            Text(stringResource(R.string.personal_upstream_credit), color = palette.textDim.toComposeColor(), fontSize = 12.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text("shardulvs / xnotes-android", color = palette.accent.toComposeColor(), fontSize = 12.sp, modifier = Modifier.clickable { open(UPSTREAM_URL) }.padding(8.dp))
+            Text(stringResource(R.string.mit_license), color = palette.textDim.toComposeColor(), fontSize = 11.sp, modifier = Modifier.clickable { open(LICENSE_URL) }.padding(8.dp))
         }
     }
     if (picking) IconPicker(icon, onPick = { AppIcons.apply(ctx, it); icon = it }, onDismiss = { picking = false })

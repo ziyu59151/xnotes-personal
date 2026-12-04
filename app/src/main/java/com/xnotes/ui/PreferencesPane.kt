@@ -29,7 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -228,7 +228,20 @@ fun PreferencesPane(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SectionTitle(stringResource(R.string.pref_general))
-            FieldLabel(stringResource(R.string.pref_ui_theme))
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${context.packageName}")))
+            }) { Text(stringResource(R.string.file_access_folder), color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            FileAccessPreferences(editor) { prefs = editor.preferences }
+            MediaAccessPreferences(prefs, ::update)
+            PreferenceLabel(stringResource(R.string.quick_create_kind))
+            OptionChips(listOf("note" to stringResource(R.string.new_note_menu), "canvas" to stringResource(R.string.new_canvas_menu)), prefs.quickCreateKind) {
+                updateHome(prefs.copy(quickCreateKind = it))
+            }
+            Text(stringResource(R.string.quick_create_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+
+            PreferenceLabel(stringResource(R.string.pref_ui_theme))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.theme_system), prefs.uiAppearance == "system") { update(prefs.copy(uiAppearance = "system")) }
                 Chip(stringResource(R.string.theme_dark), prefs.uiAppearance == "dark") { update(prefs.copy(uiAppearance = "dark")) }
@@ -236,7 +249,7 @@ fun PreferencesPane(
                 Chip(stringResource(R.string.theme_oled), prefs.uiAppearance == "oled") { update(prefs.copy(uiAppearance = "oled")) }
             }
             val systemColours = prefs.materialMode == MaterialColourMode.SYSTEM
-            FieldLabel(stringResource(R.string.material_tone))
+            PreferenceLabel(stringResource(R.string.material_tone))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.material_system_colours), systemColours) {
                     update(prefs.copy(materialMode = MaterialColourMode.SYSTEM))
@@ -251,7 +264,7 @@ fun PreferencesPane(
             } else if (Build.VERSION.SDK_INT < 31) {
                 Text(stringResource(R.string.material_system_fallback), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
             }
-            FieldLabel(stringResource(R.string.pref_corners))
+            PreferenceLabel(stringResource(R.string.pref_corners))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((style, label) in listOf(CornerStyle.SHARP to R.string.corners_sharp, CornerStyle.ROUNDED to R.string.corners_rounded, CornerStyle.SOFT to R.string.corners_soft)) {
                     Chip(stringResource(label), prefs.cornerStyle == style) { updateHome(prefs.copy(cornerStyle = style)) }
@@ -259,18 +272,22 @@ fun PreferencesPane(
             }
             // Below Android 12 nothing can blur behind the chrome, so glass is not offered there.
             if (Build.VERSION.SDK_INT >= 31) {
-                CheckRow(stringResource(R.string.pref_liquid_glass), prefs.liquidGlass) { updateHome(prefs.copy(liquidGlass = it)) }
+                PreferenceToggle(stringResource(R.string.pref_liquid_glass), prefs.liquidGlass) { updateHome(prefs.copy(liquidGlass = it)) }
                 if (prefs.liquidGlass) GlassIntensity(prefs.glassIntensity) { updateHome(prefs.copy(glassIntensity = it)) }
             }
-            CheckRow(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
-            CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
-            CheckRow(stringResource(R.string.pref_keep_screen_on), prefs.keepScreenOn) { update(prefs.copy(keepScreenOn = it)) }
+            PreferenceToggle("显示系统状态栏（时钟、电量）", prefs.showStatusBar) {
+                update(prefs.copy(showStatusBar = it))
+                if (it && editor.fullscreen) editor.setFullscreenPref(false)
+            }
+            PreferenceToggle(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
+            PreferenceToggle(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
+            PreferenceToggle(stringResource(R.string.pref_keep_screen_on), prefs.keepScreenOn) { update(prefs.copy(keepScreenOn = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_input))
-            CheckRow(stringResource(R.string.pref_finger_draws), prefs.fingerDraws) { update(prefs.copy(fingerDraws = it)) }
-            CheckRow(stringResource(R.string.pref_scroll_momentum), prefs.scrollMomentum) { update(prefs.copy(scrollMomentum = it)) }
-            FieldLabel(stringResource(R.string.pref_zoom_lock_pan))
+            PreferenceToggle(stringResource(R.string.pref_finger_draws), prefs.fingerDraws) { update(prefs.copy(fingerDraws = it)) }
+            PreferenceToggle(stringResource(R.string.pref_scroll_momentum), prefs.scrollMomentum) { update(prefs.copy(scrollMomentum = it)) }
+            PreferenceLabel(stringResource(R.string.pref_zoom_lock_pan))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,7 +296,7 @@ fun PreferencesPane(
                 Chip(stringResource(R.string.pan_two), prefs.zoomLockPan == "double") { update(prefs.copy(zoomLockPan = "double")) }
                 Chip(stringResource(R.string.pan_none), prefs.zoomLockPan == "none") { update(prefs.copy(zoomLockPan = "none")) }
             }
-            CheckRow(stringResource(R.string.pref_detect_shapes), prefs.detectShapes) { update(prefs.copy(detectShapes = it)) }
+            PreferenceToggle(stringResource(R.string.pref_detect_shapes), prefs.detectShapes) { update(prefs.copy(detectShapes = it)) }
             val tapOptions = tapGestureOptions.map { (id, res) -> id to stringResource(res) }
             PenButtonRows(
                 stringResource(R.string.pref_pen_button_1),
@@ -292,23 +309,24 @@ fun PreferencesPane(
                 tapOptions, prefs.stylusButton2Tap, { update(prefs.copy(stylusButton2Tap = it)) },
             )
             if (listOf(prefs.penButtonTool, prefs.penButton2Tool).any { it == "eraser" || it == "pan" }) {
-                CheckRow(stringResource(R.string.pref_pen_button_hover), prefs.penButtonHover) {
+                PreferenceToggle(stringResource(R.string.pref_pen_button_hover), prefs.penButtonHover) {
                     update(prefs.copy(penButtonHover = it))
                 }
             }
-            FieldLabel(stringResource(R.string.pref_stylus_double_tap))
-            OptionDropdown(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
-            FieldLabel(stringResource(R.string.pref_two_finger_tap))
-            OptionDropdown(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
-            FieldLabel(stringResource(R.string.pref_three_finger_tap))
-            OptionDropdown(tapOptions, prefs.threeFingerTap) { update(prefs.copy(threeFingerTap = it)) }
-            FieldLabel(stringResource(R.string.pref_four_finger_tap))
-            OptionDropdown(tapOptions, prefs.fourFingerTap) { update(prefs.copy(fourFingerTap = it)) }
-            CheckRow(stringResource(R.string.pref_volume_keys_turn_pages), prefs.volumeKeysTurnPages) { update(prefs.copy(volumeKeysTurnPages = it)) }
+            PreferenceLabel(stringResource(R.string.pref_stylus_double_tap))
+            OptionChips(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
+            PreferenceToggle("笔尖双击切换橡皮擦", prefs.penTipDoubleTap) { update(prefs.copy(penTipDoubleTap = it)) }
+            PreferenceLabel("笔尖双击间隔")
+            OptionChips(listOf("short" to "短", "long" to "长"), prefs.penTipTapInterval) { update(prefs.copy(penTipTapInterval = it)) }
+            PreferenceLabel(stringResource(R.string.pref_two_finger_tap))
+            OptionChips(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
+            PreferenceLabel(stringResource(R.string.pref_four_finger_tap))
+            OptionChips(tapOptions, prefs.fourFingerTap) { update(prefs.copy(fourFingerTap = it)) }
+            PreferenceToggle(stringResource(R.string.pref_volume_keys_turn_pages), prefs.volumeKeysTurnPages) { update(prefs.copy(volumeKeysTurnPages = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_new_notes))
-            FieldLabel(stringResource(R.string.pref_filename_template))
+            PreferenceLabel(stringResource(R.string.pref_filename_template))
             Text(
                 stringResource(R.string.pref_filename_template_help),
                 color = palette.textDim.toComposeColor(),
@@ -335,8 +353,14 @@ fun PreferencesPane(
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_page))
-            FieldLabel(stringResource(R.string.pref_default_page_size))
-            SizeDropdown(prefs.defaultPageSize) { it?.let { size -> update(prefs.copy(defaultPageSize = size)) } }
+            PreferenceLabel("页面旋转角度")
+            OptionChips(listOf("1" to "右旋 90°", "2" to "旋转 180°", "3" to "左旋 90°"), prefs.pageRotationTurns.toString()) {
+                update(prefs.copy(pageRotationTurns = it.toInt()))
+            }
+            PreferenceLabel(stringResource(R.string.pref_default_page_size))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PageSize.entries.forEach { size -> Chip(pageSizeLabel(size), prefs.defaultPageSize == size) { update(prefs.copy(defaultPageSize = size)) } }
+            }
             if (prefs.defaultPageSize == PageSize.CUSTOM) {
                 // A custom page is taken as typed, so the orientation chips have nothing to say
                 // about it and are left out rather than shown doing nothing.
@@ -349,7 +373,7 @@ fun PreferencesPane(
                     }
                 }
             } else {
-                FieldLabel(stringResource(R.string.pref_orientation))
+                PreferenceLabel(stringResource(R.string.pref_orientation))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(stringResource(R.string.orientation_portrait), prefs.defaultPageOrientation == Orientation.PORTRAIT) {
                         update(prefs.copy(defaultPageOrientation = Orientation.PORTRAIT))
@@ -359,21 +383,21 @@ fun PreferencesPane(
                     }
                 }
             }
-            CheckRow(stringResource(R.string.pref_hide_page_borders), prefs.hidePageBorders) {
+            PreferenceToggle(stringResource(R.string.pref_hide_page_borders), prefs.hidePageBorders) {
                 update(prefs.copy(hidePageBorders = it))
             }
-            FieldLabel(stringResource(R.string.pref_side_margin_px, prefs.sideMargin.toInt()))
+            PreferenceLabel(stringResource(R.string.pref_side_margin_px, prefs.sideMargin.toInt()))
             Slider(
                 value = prefs.sideMargin.toFloat(),
                 onValueChange = { update(prefs.copy(sideMargin = it.toDouble())) },
                 valueRange = 0f..64f,
                 modifier = Modifier.width(280.dp),
             )
-            FieldLabel(stringResource(R.string.pref_page_colour))
+            PreferenceLabel(stringResource(R.string.pref_page_colour))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SwatchCircles(editor, SwatchRole.PAPER, prefs.pageColor) { update(prefs.copy(pageColor = it)) }
             }
-            CheckRow(stringResource(R.string.pref_page_colour_follows_theme), prefs.pageColor == null) {
+            PreferenceToggle(stringResource(R.string.pref_page_colour_follows_theme), prefs.pageColor == null) {
                 update(prefs.copy(pageColor = if (it) null else editor.swatches(SwatchRole.PAPER).first()))
             }
 
@@ -384,11 +408,11 @@ fun PreferencesPane(
                 color = palette.textDim.toComposeColor(),
                 fontSize = 12.sp,
             )
-            FieldLabel(stringResource(R.string.pref_default_layout))
+            PreferenceLabel(stringResource(R.string.pref_default_layout))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExplorerLayout.entries.forEach { l -> Chip(stringResource(l.labelRes), editor.explorerView.layout == l) { editor.setDefaultLayout(l) } }
             }
-            FieldLabel(stringResource(R.string.pref_switcher_layouts))
+            PreferenceLabel(stringResource(R.string.pref_switcher_layouts))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExplorerLayout.entries.forEach { l ->
                     val on = l in prefs.switcherLayouts
@@ -398,7 +422,7 @@ fun PreferencesPane(
                     }
                 }
             }
-            FieldLabel(stringResource(R.string.pref_sidebar_sections))
+            PreferenceLabel(stringResource(R.string.pref_sidebar_sections))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 @Composable
                 fun section(label: String, on: Boolean, flip: () -> Preferences) =
@@ -408,26 +432,26 @@ fun PreferencesPane(
                 section(stringResource(R.string.toolbar_colours), prefs.sidebarColours) { prefs.copy(sidebarColours = !prefs.sidebarColours) }
                 if (prefs.trashDays != 0) section(stringResource(R.string.trash), prefs.sidebarTrash) { prefs.copy(sidebarTrash = !prefs.sidebarTrash) }
             }
-            FieldLabel(stringResource(R.string.pref_home_opens_to))
+            PreferenceLabel(stringResource(R.string.pref_home_opens_to))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.top_folder), prefs.homeOpensTo == "top") { updateHome(prefs.copy(homeOpensTo = "top")) }
                 Chip(stringResource(R.string.last_folder), prefs.homeOpensTo == "last") { updateHome(prefs.copy(homeOpensTo = "last")) }
                 Chip(stringResource(R.string.recent_and_pinned), prefs.homeOpensTo == "shelves") { updateHome(prefs.copy(homeOpensTo = "shelves")) }
             }
             val words = rememberExplorerWords()
-            FieldLabel(stringResource(R.string.pref_dates))
+            PreferenceLabel(stringResource(R.string.pref_dates))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(words.daysAgo(2), prefs.dateStyle == "relative") { updateHome(prefs.copy(dateStyle = "relative")) }
                 Chip("${words.shortWeekday(java.time.DayOfWeek.WEDNESDAY)} ${clockText(words, java.time.LocalTime.of(17, 30), true)}", prefs.dateStyle == "day") { updateHome(prefs.copy(dateStyle = "day")) }
                 Chip(words.dayMonthYear(16, java.time.Month.SEPTEMBER, 2026), prefs.dateStyle == "date") { updateHome(prefs.copy(dateStyle = "date")) }
             }
-            FieldLabel(stringResource(R.string.pref_tapping_file))
+            PreferenceLabel(stringResource(R.string.pref_tapping_file))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.tap_opens), !prefs.tapPreviews) { updateHome(prefs.copy(tapPreviews = false)) }
                 Chip(stringResource(R.string.tap_previews), prefs.tapPreviews) { updateHome(prefs.copy(tapPreviews = true)) }
             }
-            FieldLabel(stringResource(R.string.pref_import_pdfs))
-            OptionDropdown(
+            PreferenceLabel(stringResource(R.string.pref_import_pdfs))
+            OptionChips(
                 listOf(
                     "ask" to stringResource(R.string.import_as_ask),
                     "pdf" to stringResource(R.string.import_as_pdf),
@@ -435,7 +459,7 @@ fun PreferencesPane(
                 ),
                 prefs.importPdfAs,
             ) { updateHome(prefs.copy(importPdfAs = it)) }
-            FieldLabel(stringResource(R.string.pref_keep_deleted))
+            PreferenceLabel(stringResource(R.string.pref_keep_deleted))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.off), prefs.trashDays == 0) { updateHome(prefs.copy(trashDays = 0)) }
                 Chip(pluralStringResource(R.plurals.days_count, 7, 7), prefs.trashDays == 7) { updateHome(prefs.copy(trashDays = 7)) }
@@ -443,7 +467,7 @@ fun PreferencesPane(
                 Chip(stringResource(R.string.until_emptied), prefs.trashDays == Preferences.TRASH_FOREVER) { updateHome(prefs.copy(trashDays = Preferences.TRASH_FOREVER)) }
             }
             if (editor.browseRoot != null) {
-                FieldLabel(stringResource(R.string.pref_colour_names))
+                PreferenceLabel(stringResource(R.string.pref_colour_names))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     editor.colorNames.entries.sortedBy { it.value.lowercase() }.forEach { (c, name) ->
                         Row(
@@ -466,13 +490,13 @@ fun PreferencesPane(
                     }
                 }
             }
-            CheckRow(stringResource(R.string.pref_per_folder_views), prefs.perFolderViews) { updateHome(prefs.copy(perFolderViews = it)) }
-            CheckRow(stringResource(R.string.pref_show_folder_counts), prefs.showFolderCounts) { updateHome(prefs.copy(showFolderCounts = it)) }
-            CheckRow(stringResource(R.string.pref_show_extensions), prefs.showExtensions) { updateHome(prefs.copy(showExtensions = it)) }
+            PreferenceToggle(stringResource(R.string.pref_per_folder_views), prefs.perFolderViews) { updateHome(prefs.copy(perFolderViews = it)) }
+            PreferenceToggle(stringResource(R.string.pref_show_folder_counts), prefs.showFolderCounts) { updateHome(prefs.copy(showFolderCounts = it)) }
+            PreferenceToggle(stringResource(R.string.pref_show_extensions), prefs.showExtensions) { updateHome(prefs.copy(showExtensions = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_pdf_export))
-            CheckRow(stringResource(R.string.pref_pdf_heading_bookmarks), prefs.pdfHeadingBookmarks) {
+            PreferenceToggle(stringResource(R.string.pref_pdf_heading_bookmarks), prefs.pdfHeadingBookmarks) {
                 updateHome(prefs.copy(pdfHeadingBookmarks = it))
             }
 
@@ -483,7 +507,7 @@ fun PreferencesPane(
             val cacheStep = com.xnotes.canvas.CacheBudget.STEP_MB
             val cacheStops = (editor.maxCacheMemoryMb() - cacheMin) / cacheStep + 1
             val cacheStop = if (prefs.cacheMemoryMb <= 0) 0 else ((prefs.cacheMemoryMb - cacheMin) / cacheStep + 1).coerceIn(1, cacheStops)
-            FieldLabel(
+            PreferenceLabel(
                 if (cacheStop == 0) stringResource(R.string.pref_cache_memory_auto, (editor.automaticCacheBudget() shr 20).toInt())
                 else stringResource(R.string.pref_cache_memory_mb, cacheMin + (cacheStop - 1) * cacheStep),
             )
@@ -508,7 +532,7 @@ fun PreferencesPane(
             val tabStep = com.xnotes.core.tabs.TabBudget.STEP_MB
             val tabStops = (editor.maxTabMemoryMb() - tabMin) / tabStep + 1
             val tabStop = if (prefs.tabMemoryMb <= 0) 0 else ((prefs.tabMemoryMb - tabMin) / tabStep + 1).coerceIn(1, tabStops)
-            FieldLabel(
+            PreferenceLabel(
                 if (tabStop == 0) stringResource(R.string.pref_tab_memory_auto, (editor.automaticTabBudget() shr 20).toInt())
                 else stringResource(R.string.pref_tab_memory_mb, tabMin + (tabStop - 1) * tabStep),
             )
@@ -528,7 +552,7 @@ fun PreferencesPane(
                 color = palette.textDim.toComposeColor(),
                 fontSize = 12.sp,
             )
-            CheckRow(stringResource(R.string.pref_disable_front_buffering), prefs.disableFrontBuffering) {
+            PreferenceToggle(stringResource(R.string.pref_disable_front_buffering), prefs.disableFrontBuffering) {
                 update(prefs.copy(disableFrontBuffering = it))
             }
             Text(
@@ -542,17 +566,17 @@ fun PreferencesPane(
                 SectionTitle(stringResource(R.string.pref_code_highlighting))
 
                 val langOptions = editor.scmLanguages().map { it to it }
-                FieldLabel(stringResource(R.string.pref_default_code_language))
+                PreferenceLabel(stringResource(R.string.pref_default_code_language))
                 Text(
                     stringResource(R.string.pref_code_language_help),
                     color = palette.textDim.toComposeColor(),
                     fontSize = 12.sp,
                 )
-                OptionDropdown(listOf("plain" to stringResource(R.string.code_plain)) + langOptions, prefs.defaultCodeLanguage) {
+                OptionChips(listOf("plain" to stringResource(R.string.code_plain)) + langOptions, prefs.defaultCodeLanguage) {
                     update(prefs.copy(defaultCodeLanguage = it))
                 }
 
-                FieldLabel(stringResource(R.string.pref_code_theme))
+                PreferenceLabel(stringResource(R.string.pref_code_theme))
                 Text(
                     stringResource(R.string.pref_code_theme_help),
                     color = palette.textDim.toComposeColor(),
@@ -598,12 +622,12 @@ fun PreferencesPane(
             SectionTitle(stringResource(R.string.pref_toolbar))
             // The look, like the swatch count below, is one setting for both bars.
             val look = prefs.toolbarLook
-            FieldLabel(stringResource(R.string.pref_toolbar_style))
+            PreferenceLabel(stringResource(R.string.pref_toolbar_style))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.toolbar_docked), !look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = false))) }
                 Chip(stringResource(R.string.toolbar_floating), look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = true))) }
             }
-            FieldLabel(stringResource(R.string.pref_toolbar_position))
+            PreferenceLabel(stringResource(R.string.pref_toolbar_position))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((position, label) in listOf(
                     ToolbarPosition.TOP to R.string.edge_top,
@@ -614,7 +638,7 @@ fun PreferencesPane(
                     Chip(stringResource(label), look.position == position) { updateHome(prefs.copy(toolbarLook = look.copy(position = position))) }
                 }
             }
-            FieldLabel(stringResource(R.string.pref_toolbar_size))
+            PreferenceLabel(stringResource(R.string.pref_toolbar_size))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((size, label) in listOf(
                     ToolbarSize.COMPACT to R.string.toolbar_size_compact,
@@ -624,7 +648,7 @@ fun PreferencesPane(
                     Chip(stringResource(label), look.size == size) { updateHome(prefs.copy(toolbarLook = look.copy(size = size))) }
                 }
             }
-            FieldLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
+            PreferenceLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
             Slider(
                 value = editor.toolbarColorCount.toFloat(),
                 onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
@@ -762,7 +786,10 @@ fun PreferencesPane(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, color = LocalPalette.current.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    val palette = LocalPalette.current
+    Text(text, color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 18.sp,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(palette.accent.toComposeColor().copy(alpha = .08f)).padding(horizontal = 16.dp, vertical = 12.dp))
 }
 
 /** One stylus side button: the tool it arms while held, and the action a click of it runs. */
@@ -777,7 +804,7 @@ private fun PenButtonRows(
     onTap: (String) -> Unit,
 ) {
     val dim = LocalPalette.current.textDim.toComposeColor()
-    FieldLabel(title)
+    PreferenceLabel(title)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.pen_button_hold), color = dim, fontSize = 12.sp, modifier = Modifier.widthIn(min = 44.dp))
@@ -787,7 +814,7 @@ private fun PenButtonRows(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.pen_button_tap), color = dim, fontSize = 12.sp, modifier = Modifier.widthIn(min = 44.dp))
-            OptionDropdown(tapOptions, tap, onTap)
+            OptionChips(tapOptions, tap, onTap)
         }
     }
 }
@@ -801,7 +828,7 @@ private fun GlassIntensity(value: Int, onChange: (Int) -> Unit) {
         value < Preferences.GLASS_DEFAULT -> stringResource(R.string.glass_more_clear)
         else -> stringResource(R.string.glass_more_tinted)
     }
-    FieldLabel(stringResource(R.string.pref_glass_intensity, name))
+    PreferenceLabel(stringResource(R.string.pref_glass_intensity, name))
     Column(Modifier.width(280.dp)) {
         Slider(
             value = value.toFloat(),
@@ -824,8 +851,12 @@ private fun GlassIntensity(value: Int, onChange: (Int) -> Unit) {
 private const val GLASS_DETENT = 3
 
 @Composable
-private fun FieldLabel(text: String) {
-    Text(text, color = LocalPalette.current.accent.toComposeColor(), fontSize = 13.sp)
+internal fun PreferenceLabel(text: String) {
+    val palette = LocalPalette.current
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HorizontalDivider(color = palette.border.toComposeColor().copy(alpha = .55f))
+        Text(text, color = palette.text.toComposeColor(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -844,7 +875,7 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
     )
     // The light theme takes the accent as picked, so only a theme that can turn dark offers a style.
     if (prefs.uiAppearance != "light") {
-        FieldLabel(stringResource(R.string.material_style))
+        PreferenceLabel(stringResource(R.string.material_style))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             styles.forEach { (style, label) ->
                 Chip(stringResource(label), prefs.materialStyle == style) {
@@ -865,7 +896,7 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
         Text(stringResource(description), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
     }
     val percent = Math.round(prefs.materialContrast * 100).toInt()
-    FieldLabel(stringResource(R.string.material_contrast, if (percent > 0) "+$percent%" else "$percent%"))
+    PreferenceLabel(stringResource(R.string.material_contrast, if (percent > 0) "+$percent%" else "$percent%"))
     Slider(
         value = prefs.materialContrast.toFloat(),
         onValueChange = { update(prefs.copy(materialContrast = Math.round(it * 10) / 10.0)) },
@@ -876,7 +907,7 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Box(
         Modifier
@@ -1096,10 +1127,23 @@ internal fun PageColorGridPopup(initial: Rgba?, onDismiss: () -> Unit, onPick: (
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun PreferenceToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        HorizontalDivider(color = palette.border.toComposeColor().copy(alpha = .55f))
+        Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = palette.text.toComposeColor(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            Switch(checked = checked, onCheckedChange = onChange)
+        }
+    }
+}
+
+@Composable
+internal fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onChange(!checked) }) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
-        Spacer(Modifier.width(2.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.width(10.dp))
         Text(label, color = LocalPalette.current.text.toComposeColor(), fontSize = 14.sp)
     }
 }
@@ -1126,25 +1170,10 @@ private fun MillimetreField(label: String, value: Double, onChange: (Double) -> 
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OptionDropdown(options: List<Pair<String, String>>, selectedId: String, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val palette = LocalPalette.current
-    val label = options.firstOrNull { it.first == selectedId }?.second ?: options.first().second
-    Box {
-        Box(
-            Modifier
-                .clip(MaterialTheme.shapes.small)
-                .border(1.dp, palette.border.toComposeColor(), MaterialTheme.shapes.small)
-                .clickable { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(label, color = palette.text.toComposeColor(), fontSize = 14.sp)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (id, lbl) ->
-                ChoiceMenuItem(id == selectedId, onClick = { onSelect(id); expanded = false }) { fg -> Text(lbl, color = fg) }
-            }
-        }
+private fun OptionChips(options: List<Pair<String, String>>, selectedId: String, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (id, label) -> Chip(label, id == selectedId) { onSelect(id) } }
     }
 }

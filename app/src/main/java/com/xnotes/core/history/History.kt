@@ -58,6 +58,20 @@ class History(private val limit: Int = DEFAULT_LIMIT) {
         return out
     }
 
+    /** Discard only an exact, identity-checked tail; never rewind unrelated edits or offer taps in Redo. */
+    fun redoCheckpoint(): List<Command> = redoStack.toList()
+
+    fun discardExactTail(before: Command?, expected: List<Command>, redoBefore: List<Command>? = null): Boolean {
+        val now = undoStack.toList()
+        if (now.size < expected.size) return false
+        val split = now.size - expected.size
+        if (now.getOrNull(split - 1) !== before || expected.indices.any { now[split + it] !== expected[it] }) return false
+        for (command in expected.asReversed()) { command.undo(); undoStack.removeLast() }
+        if (redoBefore != null) { redoStack.clear(); redoStack.addAll(redoBefore) }
+        else if (expected.isNotEmpty()) redoStack.clear()
+        return true
+    }
+
     fun clear() {
         undoStack.clear()
         redoStack.clear()

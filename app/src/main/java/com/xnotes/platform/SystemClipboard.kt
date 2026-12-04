@@ -41,10 +41,11 @@ object SystemClipboard {
 
     /** The declared image's bytes, or copied SVG source. Reads from the app that copied it, so never call it on the main thread. */
     fun imageBytes(context: Context): ByteArray? {
+        if (com.xnotes.settings.LiveSettings.get(com.xnotes.settings.SettingsRepository(context)).prefs.imageAccess == "none") return null
         val clip = manager(context)?.primaryClip?.takeIf { it.itemCount > 0 } ?: return null
         val uri = clip.getItemAt(0).uri?.takeIf { clip.description.hasMimeType("image/*") }
         if (uri != null) {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+            runCatching { FileAccess.openInputStream(context, uri)?.use { it.readBytes() } }
                 .getOrNull()
                 ?.let { return it }
         }
