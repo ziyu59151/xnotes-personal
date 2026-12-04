@@ -1,3 +1,16 @@
+# 已发布 Personal 78 · 单仓库分发 · 2026-12-04
+
+- 用户授权合并源码与分发，并将旧发布仓库改为私有。公开仓库为 `ziyu59151/xnotes-personal`；旧 `ziyu59151/xnotes-personal-releases` 已核对为 PRIVATE，匿名 API 返回 404。
+- 版本 `0.9.12-personal.5-debug`（78），包名 `com.xnotes.debug`，保留原签名；源码提交 `767c642`，正式 tag 为 `personal-78`。
+- 更新检查、严格附件 URL 校验所用仓库、README 下载入口、发布脚本及关于页反馈统一指向源码仓库。发布脚本使用明确的源码提交作为 tag 目标。
+- 本地构建及 2,801 项测试通过，0 失败、0 错误、0 跳过。更新解析测试使用新仓库地址，并拒绝旧下载仓库的附件地址。编译后的 AppUpdates 常量也核对为新地址。
+- 发布脚本核对 APK 包名、版本及签名。两个 APK 附件均为 62,562,044 字节，远端 SHA-256 同为 `50265b521225d3d8460c357f6f736a5c84701e3c8fb8c6aff15ea10b7df0b6a2`，与本地产物一致。
+- 匿名 latest API 返回 Personal 78，稳定 APK 下载地址最终返回 HTTP 200：`https://github.com/ziyu59151/xnotes-personal/releases/latest/download/xnotes-personal.apk`。
+- 平板已覆盖安装，系统报告 versionCode 78；本机升级前后的 Notes 备份中 24 个文件逐份内容相同。备份留在工作区 device-backups，不上传。
+- 77 及更早的客户端不能从私有旧仓库发现更新，需手动覆盖安装一次；README 和版本说明均说明该限制。没有继续维持旧公开更新端点。
+
+---
+
 # 已发布 Personal 77 · 2026-12-04
 
 - 版本 `0.9.12-personal.4-debug`（77），包名 `com.xnotes.debug`，签名与既有渠道一致；已覆盖安装平板。

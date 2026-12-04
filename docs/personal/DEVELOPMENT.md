@@ -27,6 +27,8 @@ adb -P 5038 -s BY99TKXKZHMR89FM shell am start -n com.xnotes.debug/com.xnotes.Ma
 
 ## 发布
 
+从 Personal 78 起，源码和 APK 均发布到公开仓库 `ziyu59151/xnotes-personal`；旧仓库按用户要求设为私有。旧客户端需手动覆盖安装一次，见 UPDATES.md。
+
 先修改 `app/build.gradle.kts` 中递增的 versionCode 和 personal versionName。
 维护中文 release notes 文件，运行 `tools/release-personal.sh <notes-file>`。
 脚本构建并运行单元测试，核对 APK 签名和包名，先建立草稿、验证上传摘要，再公开该版本。
