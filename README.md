@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk"><img src="https://img.shields.io/badge/下载-个人定制版-ec6cb9?style=flat-square" alt="下载个人定制版" /></a>
+  <a href="https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk"><img src="docs/android-download.svg" width="240" alt="下载 Android 版 APK" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+" />
 </p>
