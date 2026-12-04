@@ -10,7 +10,9 @@
 
 ## 发布协议
 
-当前下载仓库配置见 `AppUpdates.kt` 的 `REPOSITORY`；源码仓库与下载仓库可以分开。
+2026-12-04 用户明确授权公开源码仓库 `ziyu59151/xnotes-personal`，已完成并核对匿名访问。
+现有 APK 仍从 `ziyu59151/xnotes-personal-releases` 检查更新，配置见 `AppUpdates.kt` 的 `REPOSITORY`。
+保留该兼容地址；如将后续发布迁回源码仓库，旧地址也必须提供过渡更新，维持包名、签名和附件协议。
 匿名下载仓库必须公开，不得把私有仓库 token 放进 APK。
 
 - 正式 release tag：`personal-<versionCode>`，如 `personal-74`。

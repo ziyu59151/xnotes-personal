@@ -33,6 +33,8 @@ About has no sponsorship or official-store entry. Feedback links target the publ
 
 ## Repository and publishing
 
+The user explicitly made `ziyu59151/xnotes-personal` public on 2026-12-04. Keep it public. Existing APKs still update through `ziyu59151/xnotes-personal-releases`; preserve that compatibility endpoint when consolidating future releases. See docs/personal/UPDATES.md.
+
 Keep MIT notices, upstream credit and bundled dependency licenses. Preserve upstream genealogy; current snapshot master was created without a common ancestor, so ordinary upstream merges require a deliberate maintenance plan. Do not rewrite remote history routinely.
 
 For authorized releases, use the documented release script with the persistent local key, increasing versionCode and matching tag/asset naming. Verify package identity, version, signature and download integrity. Publish both the versioned updater APK and an identical xnotes-personal.apk alias for the stable README download link; verify both remote digests. An APK cannot include a private-repository token. Keep repository visibility as the user chose; changing visibility needs explicit authorization.

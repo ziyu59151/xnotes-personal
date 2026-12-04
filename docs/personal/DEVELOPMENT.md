@@ -41,3 +41,15 @@ adb -P 5038 -s BY99TKXKZHMR89FM shell am start -n com.xnotes.debug/com.xnotes.Ma
 `master` 是历史重建后的快照分支，`upstream-history` 保存本地原始谱系。
 两者没有共同祖先。旧 HANDOVER 中直接 merge 上游的操作已经过时。
 后续建立从上游基线派生的维护分支并迁移个人改动，不强行合并无关历史。
+
+## AI 助手调研 · 2026-12-04
+
+用户希望在书写工具栏打字和笔宽之间增加 DeepSeek 入口，菜单先提供“助手”；打开后左侧保留文档，右侧显示 dsh，整个 Xnotes 文档库作为工作区。目前仅调研，尚未接入或在平板验证。
+
+- 社区已有安卓内置运行时移植，参考 [DSH Mobile](https://github.com/sorsama/deepseek-harness-mobile/blob/main/harness/ON-DEVICE.md) 和 [Android 原生移植](https://github.com/Soodok/Deepseek-Harness-Local-Android)。这不等于官方安卓支持或本机验证。
+- 独立验证用户账号登录、模型响应、重启保留登录。[官方账号组件](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/account/deepseek-account/README.md)提供浏览器及本地回调；API key 接入不能证明账号登录可用。
+- 保持 targetSdk 36；不照搬降至 28 以执行私有目录二进制的移植方式。评估 APK 打包运行时、ABI、原生依赖和生命周期，参见 [Android 执行限制](https://developer.android.com/about/versions/10/behavior-changes-10#execute-permission)。
+- 工作目录不是安全边界。通过受控笔记工具访问文档库；账号凭据、设置、备份不属于工作区。禁用任意 shell、插件安装及绕过工具的文件读写；如保留任意执行能力，需独立身份隔离方案及越界访问测试。
+- 助手可检索整个文档库，但需通过 Xnotes 解析笔记；手写识别、PDF 提取另行验证。建议首版只读；后续修改经过编辑器接口和撤销机制，避免直接改正在自动保存的原文件。
+- OpenTabs/TabStrip 管理现有分屏和标签。助手作为独立面板接入，不伪装成笔记编辑器，不丢弃原右侧文档。先验证运行时、登录和权限边界，再接工具栏与自动分屏。
+- 本地运行的是 agent 后端，模型推理仍需联网。
