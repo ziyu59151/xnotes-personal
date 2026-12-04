@@ -1,3 +1,16 @@
+# 已发布 Personal 77 · 2026-12-04
+
+- 版本 `0.9.12-personal.4-debug`（77），包名 `com.xnotes.debug`，签名与既有渠道一致；已覆盖安装平板。
+- 旋转默认为右旋 90°，点击即生效，无角度子菜单。实机比较页宽高确认旋转，菜单在旋转、拷贝以及前往页码确认后保持打开；偏好设为左旋 90°后核对 JSON 保存为 3，测试后恢复为默认 1。
+- 本地构建及 2,801 项单元测试通过，0 失败、0 跳过。升级前备份的 15 份笔记逐份字节一致；新建 Release77Preview 仅用于本轮检查。
+- 源码提交 `ddf43a0` 已推送私有 `ziyu59151/xnotes-personal`；用户在本轮明确授权推送和发布，未改变仓库可见性。
+- 正式发布：https://github.com/ziyu59151/xnotes-personal-releases/releases/tag/personal-77
+- 固定直链：https://github.com/ziyu59151/xnotes-personal-releases/releases/latest/download/xnotes-personal.apk
+- 公开仓库 README 增加直接下载按钮。版本化附件 `xnotes-personal-77.apk` 与固定别名 `xnotes-personal.apk` 同为 65,853,782 字节，GitHub 摘要均为 `sha256:066d2501bdc29e1e95484215bc988b9260c4fba5751267d11a20e372fb3b52d2`；旧客户端继续选择版本化附件。
+- 设备备份、工具链本机配置、签名密钥和令牌未纳入提交；本轮工作树在发布后核对。
+
+---
+
 # 本地预览验证 · 导出与页面多选 · 2026-12-04
 
 - 文档名称旁的菜单改为与文件夹/主题相同的小下尖；页缩略图的操作菜单继续使用三点，并增加“多选”。
